@@ -1,0 +1,40 @@
+{
+  "id": "__PLUGIN_ID__",
+  "name": "__NAME_ZH__",
+  "nameEn": "__NAME_EN__",
+  "version": "1.0.0",
+  "apiVersion": 3,
+  "author": "SnapFind Community",
+  "description": "__DESC_ZH__",
+  "descriptionEn": "__DESC_EN__",
+  "features": [
+    "支持一键执行插件命令",
+    "支持中英双语设置界面"
+  ],
+  "featuresEn": [
+    "One-click plugin command execution",
+    "Bilingual settings UI support"
+  ],
+  "entry": "__PLUGIN_ID__.dll",
+  "entryType": "__PLUGIN_ID__.__CLASS_NAME__",
+  "permissions": ["clipboard", "config"],
+  "settings": [
+    {
+      "key": "general",
+      "type": "group",
+      "label": "基本设置",
+      "labelEn": "General",
+      "items": [
+        {
+          "key": "enabled",
+          "type": "bool",
+          "label": "启用功能",
+          "labelEn": "Enable feature",
+          "description": "开启或关闭插件核心处理逻辑",
+          "descriptionEn": "Enable or disable core processing",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

@@ -26,7 +26,13 @@ pwsh -NoProfile -File .\scripts\Build-Plugin.ps1 -ProjectDir .\SnapFind.Plugin.T
 
 ## 开发与提交新插件
 
-在仓库根目录新建 `SnapFind.Plugin.<Name>/` 目录即可接入自动化构建与发布，推荐采用通用扁平结构：
+在仓库根目录执行脚手架脚本即可一键生成标准目录结构的插件工程：
+
+```powershell
+pwsh -NoProfile -File .\scripts\New-Plugin.ps1 -Name <Name> -DisplayNameZh "<中文名>" -DisplayNameEn "<English Name>"
+```
+
+生成的 `SnapFind.Plugin.<Name>/` 目录默认采用统一扁平结构：
 
 ```text
 SnapFind.Plugin.<Name>/
