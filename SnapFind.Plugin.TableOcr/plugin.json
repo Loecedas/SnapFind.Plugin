@@ -1,0 +1,132 @@
+{
+  "id": "SnapFind.Plugin.TableOcr",
+  "name": "表格识别",
+  "nameEn": "Table OCR",
+  "version": "1.0.0",
+  "description": "框选表格即刻识别为可编辑网格，支持一键粘贴为 Excel 纯数据（TSV）、带格式表格（HTML）、CSV 与 Markdown。",
+  "descriptionEn": "Capture tables into an editable grid and copy as TSV for spreadsheets, formatted HTML tables, CSV, or Markdown.",
+  "author": "SnapFind Community",
+  "apiVersion": 3,
+  "hotkeysInSettings": true,
+  "entry": "SnapFind.Plugin.TableOcr.dll",
+  "entryType": "SnapFind.Plugin.TableOcr.TableOcrPlugin",
+  "permissions": [
+    "capture",
+    "screenshot",
+    "ocr",
+    "clipboard",
+    "config",
+    "hotkey"
+  ],
+  "hotkeys": [
+    {
+      "id": "capture-table",
+      "default": "Control,Alt,T",
+      "description": "表格识别",
+      "descriptionEn": "Capture table"
+    }
+  ],
+  "features": [
+    "框选表格复用宿主 OCR 块坐标自动重建行列（支持有线 / 无线 / 空单元格）",
+    "可编辑表格网格：支持直接改字、Tab / Enter 跳格、右键增删行列与 Ctrl+Z 撤销",
+    "双复制模式：粘贴为纯数据（TSV）与粘贴为表格（CF_HTML），另支持导出 CSV 与复制 Markdown"
+  ],
+  "featuresEn": [
+    "Reconstructs table rows and columns from host OCR blocks (wired, borderless, and sparse cells)",
+    "Editable grid with inline editing, Tab/Enter navigation, context-menu row/column edits, and Ctrl+Z undo",
+    "Dedicated Paste Data (TSV) and Paste Table (CF_HTML) actions, plus CSV export and Markdown copy"
+  ],
+  "settings": [
+    {
+      "key": "capture-table",
+      "type": "hotkey",
+      "label": "识别快捷键",
+      "labelEn": "Capture hotkey",
+      "description": "点框直接按组合键 · Backspace 清除 · Esc 取消",
+      "descriptionEn": "Click to record · Backspace to clear · Esc to cancel",
+      "default": "Control,Alt,T"
+    },
+    {
+      "key": "behavior",
+      "type": "group",
+      "label": "自动复制",
+      "labelEn": "Auto copy",
+      "items": [
+        {
+          "key": "autoCopy",
+          "type": "bool",
+          "label": "识别后自动复制",
+          "labelEn": "Copy automatically after capture",
+          "description": "识别完成后立即写入剪贴板，可直接切回目标软件粘贴",
+          "descriptionEn": "Write the table to the clipboard right after recognition",
+          "default": true
+        },
+        {
+          "key": "autoCopyFormat",
+          "type": "enum",
+          "label": "自动复制格式",
+          "labelEn": "Auto copy format",
+          "description": "TSV 适合 Excel / WPS；HTML 适合 Word / 飞书 / Notion",
+          "descriptionEn": "TSV fits Excel/WPS; HTML fits Word, Feishu, and Notion",
+          "default": "tsv",
+          "visibleWhen": "autoCopy == true",
+          "values": [
+            "tsv",
+            "html"
+          ],
+          "valueLabels": [
+            "纯数据（TSV）",
+            "带格式（HTML）"
+          ],
+          "valueLabelsEn": [
+            "Plain Data (TSV)",
+            "Formatted Table (HTML)"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "structure",
+      "type": "group",
+      "label": "增强表格模型（按需下载）",
+      "labelEn": "Enhanced Table Model (On-demand)",
+      "items": [
+        {
+          "key": "useStructureModel",
+          "type": "bool",
+          "label": "优先使用 SLANet_plus 结构模型",
+          "labelEn": "Prefer SLANet_plus structure model",
+          "description": "提升合并单元格与复杂无线表识别精度；未下载时自动使用坐标聚类",
+          "descriptionEn": "Improves merged cells and borderless tables; falls back to clustering if not downloaded",
+          "default": true
+        },
+        {
+          "key": "downloadModelAction",
+          "type": "action",
+          "actionId": "download-model",
+          "title": "模型包管理",
+          "titleEn": "Model Package",
+          "badge": "约 7.4 MB",
+          "badgeEn": "~7.4 MB",
+          "badgeTone": "success",
+          "buttonStyle": "primary",
+          "label": "下载 / 更新模型",
+          "labelEn": "Download / Update Model",
+          "description": "魔搭社区 → hf-mirror → Hugging Face",
+          "descriptionEn": "ModelScope -> hf-mirror -> Hugging Face"
+        },
+        {
+          "key": "openModelDirAction",
+          "type": "action",
+          "actionId": "open-model-dir",
+          "title": "本地模型目录",
+          "titleEn": "Local Model Folder",
+          "label": "打开目录",
+          "labelEn": "Open Directory",
+          "description": "覆盖更新插件时模型文件不丢失",
+          "descriptionEn": "Preserved across plugin updates"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>SnapFind.Plugin.SnapStudio</AssemblyName>
+    <RootNamespace>SnapFind.Plugin.SnapStudio</RootNamespace>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Description>Offline screenshot, annotation, and pinning studio with window capture, smart mosaic/Gaussian blur redaction, and host OCR.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\shared\SnapFind.Plugin.Abstractions\SnapFind.Plugin.Abstractions.csproj" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="dist\**;releases\**" />
+    <Page Remove="dist\**;releases\**" />
+    <None Remove="dist\**;releases\**" />
+  </ItemGroup>
+
+</Project>

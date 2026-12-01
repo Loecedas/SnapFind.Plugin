@@ -1,0 +1,32 @@
+# 本地辅助工作目录
+/.agents/
+/.pi/
+/.work/
+
+# 插件的构建与打包产物
+[Bb]in/
+[Oo]bj/
+dist/
+releases/
+*.zip
+
+# 测试与覆盖率产物
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# IDE、编辑器与系统临时文件
+.vs/
+.vscode/
+.idea/
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+*.log
+Thumbs.db
+.DS_Store

@@ -1,0 +1,91 @@
+{
+  "id": "SnapFind.Plugin.SnapStudio",
+  "name": "截图工坊",
+  "nameEn": "SnapStudio",
+  "version": "1.0.0",
+  "description": "离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。",
+  "descriptionEn": "Offline capture, annotation, and pinning studio with window detection, smart redaction, and host OCR.",
+  "author": "SnapFind Community",
+  "apiVersion": 1,
+  "entry": "bin/SnapFind.Plugin.SnapStudio.dll",
+  "entryType": "SnapFind.Plugin.SnapStudio.SnapStudioPlugin",
+  "hasHotkey": true,
+  "hotkeysInSettings": true,
+  "defaultHotkey": "Control,Shift+A",
+  "permissions": [
+    "hotkey",
+    "clipboard",
+    "config",
+    "screenshot",
+    "capture",
+    "ocr",
+    "ui"
+  ],
+  "features": [
+    "Tab 纵向窗口列表与无遮挡单窗捕获",
+    "统一矢量图标标注、一键还原与本体 OCR 联动",
+    "马赛克与可分离高斯模糊智能悬停打码",
+    "1:1 原尺寸钉屏贴图与圆角右键菜单"
+  ],
+  "settings": [
+    {
+      "key": "default",
+      "type": "hotkey",
+      "label": "截图快捷键",
+      "labelEn": "Capture hotkey",
+      "description": "点框直接按组合键 · Backspace 清除 · Esc 取消",
+      "descriptionEn": "Click and press shortcut · Backspace clears · Esc cancels",
+      "default": "Control,Shift,A"
+    },
+    {
+      "key": "defaultSaveDirectory",
+      "type": "path",
+      "label": "默认保存路径",
+      "labelEn": "Default save folder",
+      "browseKind": "folder"
+    },
+    {
+      "key": "options",
+      "type": "group",
+      "label": "捕获与智能打码选项",
+      "labelEn": "Capture & smart redaction",
+      "items": [
+        {
+          "key": "enableTabWindowPicker",
+          "type": "bool",
+          "label": "选区阶段启用 Tab 纵向窗口列表与悬停探测",
+          "labelEn": "Enable Tab window picker & hover detection",
+          "default": true
+        },
+        {
+          "key": "preferPrintWindowCapture",
+          "type": "bool",
+          "label": "单窗捕获优先使用 PrintWindow 无遮挡抓取",
+          "labelEn": "Prefer PrintWindow for occluded windows",
+          "default": true
+        },
+        {
+          "key": "smartHoverDetectionEnabled",
+          "type": "bool",
+          "label": "马赛克 / 高斯模糊默认开启悬停自动识别",
+          "labelEn": "Enable smart hover detection for redaction",
+          "default": true
+        },
+        {
+          "key": "alwaysShowMagnifier",
+          "type": "bool",
+          "label": "默认常驻放大镜（关闭时按住 Alt 临时呼出）",
+          "labelEn": "Always show magnifier (hold Alt when off)",
+          "default": false
+        },
+        {
+          "key": "autoCopyOnDoubleClick",
+          "type": "bool",
+          "label": "双击选区自动复制到剪贴板并完成截图",
+          "labelEn": "Double-click selection to copy and finish",
+          "default": true
+        }
+      ]
+    }
+  ]
+}

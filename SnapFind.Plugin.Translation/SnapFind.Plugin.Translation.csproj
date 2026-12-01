@@ -2,23 +2,22 @@
 
   <PropertyGroup>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
     <AssemblyName>SnapFind.Plugin.Translation</AssemblyName>
     <RootNamespace>SnapFind.Plugin.Translation</RootNamespace>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <Description>Standalone Translation Plugin for SnapFind and WPF applications</Description>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <Description>Translation plugin for SnapFind: Bilibili Index-Translate and Microsoft Edge.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="SnapFind.Plugin.Abstractions\SnapFind.Plugin.Abstractions.csproj" Private="false" />
+    <!-- 契约由宿主提供（Private=false，不打进插件包），统一引用仓库内共享契约工程。 -->
+    <ProjectReference Include="..\shared\SnapFind.Plugin.Abstractions\SnapFind.Plugin.Abstractions.csproj" Private="false" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Remove="SnapFind.Plugin.Abstractions\**" />
-  </ItemGroup>
+
 </Project>
-
