@@ -170,7 +170,7 @@ jobs:
               $releaseExists = $false
           }
 
-          $title = "SnapFind 官方扩展插件 (Latest)"
+          $title = "SnapFind 扩展插件"
           if (-not $releaseExists) {
               $zipPaths = $zips | ForEach-Object { $_.FullName }
               gh release create latest @zipPaths --title $title --notes-file $notesPath --latest
