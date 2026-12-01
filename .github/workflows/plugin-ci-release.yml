@@ -148,7 +148,7 @@ jobs:
             -RepoRoot "." `
             -OutputPath $notesPath `
             -RepoUrl $repoUrl `
-            -UpdatedPlugins $updated
+            -UpdatedPlugins ($updated -join ",")
 
           # 更新 latest tag 指向当前提交
           git config user.name "github-actions[bot]"

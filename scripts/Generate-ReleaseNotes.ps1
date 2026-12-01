@@ -3,7 +3,7 @@ param(
     [string]$OutputPath = "release-notes.md",
     [string]$RepoUrl = "https://github.com/Loecedas/SnapFind.Plugin",
     [string]$Branch = "main",
-    [string[]]$UpdatedPlugins = @()
+    [string]$UpdatedPlugins = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,12 +26,10 @@ foreach ($dir in $pluginDirs) {
 }
 
 $lines = [System.Collections.Generic.List[string]]::new()
-$lines.Add("# SnapFind 官方扩展插件汇总")
-$lines.Add("")
-$lines.Add("本页面为 **SnapFind 扩展插件统一发布入口**。每次代码推送后由 GitHub Actions 自动增量构建并同步更新下方安装包与清单。")
 
-if ($UpdatedPlugins.Count -gt 0) {
-    $updatedLabels = foreach ($dirName in $UpdatedPlugins) {
+$updatedList = @($UpdatedPlugins -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($updatedList.Count -gt 0) {
+    $updatedLabels = foreach ($dirName in $updatedList) {
         $matched = $manifests | Where-Object { $_.Dir -eq $dirName } | Select-Object -First 1
         if ($matched) {
             "**$($matched.Manifest.name)** (``v$($matched.Manifest.version)``)"
@@ -39,30 +37,21 @@ if ($UpdatedPlugins.Count -gt 0) {
     }
     $updatedLabels = @($updatedLabels | Where-Object { $_ })
     if ($updatedLabels.Count -gt 0) {
-        $lines.Add("")
         $lines.Add("> **本次更新**：" + ($updatedLabels -join "、"))
+        $lines.Add("")
     }
 }
 
-$lines.Add("")
-$lines.Add("## 插件一览")
-$lines.Add("")
-$lines.Add("| 插件（点击查看详情） | 版本 | API | 简介 | 安装包 |")
-$lines.Add("|---|---|---|---|---|")
-
 foreach ($item in $manifests) {
     $m = $item.Manifest
-    $zipName = "$($m.id)_v$($m.version).zip"
     $docUrl = "$baseUrl/blob/$Branch/$($item.Dir)/README.md"
-    $desc = if ($m.description) { ($m.description -replace '\|', '\|' -replace '\r?\n', ' ').Trim() } else { "-" }
-    $lines.Add("| [**$($m.name)**]($docUrl) | ``v$($m.version)`` | ``v$($m.apiVersion)`` | $desc | ``$zipName`` |")
+    $desc = if ($m.description) { ($m.description -replace '\r?\n', ' ').Trim() } else { "" }
+    $suffix = if ($desc) { " — $desc" } else { "" }
+    $lines.Add("- [**$($m.name)**]($docUrl) ``v$($m.version)``$suffix")
 }
 
 $lines.Add("")
-$lines.Add("## 安装方式")
-$lines.Add("")
-$lines.Add("1. 在下方 **Assets** 中下载所需插件的 ``.zip`` 安装包（可通过 ``SHA256SUMS.txt`` 校验文件完整性）；")
-$lines.Add("2. 打开 **SnapFind → 扩展插件 → 导入扩展插件**，选择下载的 ``.zip`` 文件即可完成安装或升级。")
+$lines.Add("在下方 **Assets** 下载对应插件 ``.zip`` 后，打开 **SnapFind → 扩展插件 → 导入扩展插件** 选择导入即可。")
 $lines.Add("")
 
 $content = ($lines -join "`n").TrimEnd() + "`n"
