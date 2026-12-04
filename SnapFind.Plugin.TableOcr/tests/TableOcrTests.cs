@@ -133,6 +133,67 @@ public class TableOcrTests
         }
     }
 
+    [Fact]
+    public void BuildMatrixFromCaptureResult_MultiRegion_MergesRowsAndPadsColumns()
+    {
+        var host = new FakeHostServices();
+        using var plugin = new TableOcrPlugin();
+
+        var result = new TableCaptureResult
+        {
+            BlocksAvailable = true,
+            Regions = new[]
+            {
+                new TableRegionResult
+                {
+                    BlocksAvailable = true,
+                    Blocks = new List<OcrTextBlock>
+                    {
+                        new() { Text = "考点", X = 10, Y = 10, Width = 40, Height = 18 },
+                        new() { Text = "分值", X = 120, Y = 10, Width = 40, Height = 18 },
+                        new() { Text = "内存管理", X = 10, Y = 44, Width = 60, Height = 18 },
+                        new() { Text = "1~2", X = 120, Y = 44, Width = 30, Height = 18 },
+                    }
+                },
+                new TableRegionResult
+                {
+                    BlocksAvailable = true,
+                    Blocks = new List<OcrTextBlock>
+                    {
+                        new() { Text = "分页存储", X = 10, Y = 10, Width = 60, Height = 18 },
+                        new() { Text = "5~7", X = 120, Y = 10, Width = 30, Height = 18 },
+                        new() { Text = "应用", X = 220, Y = 10, Width = 40, Height = 18 },
+                    }
+                }
+            }
+        };
+
+        var (matrix, _) = plugin.BuildMatrixFromCaptureResult(host, result);
+
+        Assert.Equal(3, matrix.Count);
+        Assert.Equal(new[] { "考点", "分值", "" }, matrix[0]);
+        Assert.Equal(new[] { "内存管理", "1~2", "" }, matrix[1]);
+        Assert.Equal(new[] { "分页存储", "5~7", "应用" }, matrix[2]);
+    }
+
+    [Fact]
+    public void BuildMatrixFromCaptureResult_NoBlocksAvailable_UsesFallbackTag()
+    {
+        var host = new FakeHostServices();
+        using var plugin = new TableOcrPlugin();
+
+        var result = new TableCaptureResult
+        {
+            Text = "A B\n1 2",
+            BlocksAvailable = false
+        };
+
+        var (matrix, engineTag) = plugin.BuildMatrixFromCaptureResult(host, result);
+
+        Assert.Equal(2, matrix.Count);
+        Assert.Equal("无坐标降级", engineTag);
+    }
+
     private sealed class FakeHostServices : IHostServices, IHostTableCommands
     {
         private readonly Dictionary<string, object?> _settings = new(StringComparer.OrdinalIgnoreCase);

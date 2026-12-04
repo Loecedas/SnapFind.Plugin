@@ -103,7 +103,7 @@ internal static class TableContextMenuHelper
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
         };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
 
         var row = new StackPanel
         {

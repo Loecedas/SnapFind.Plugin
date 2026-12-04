@@ -2,13 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Application = System.Windows.Application;
@@ -31,6 +34,9 @@ namespace SnapFind.Plugin.TableOcr;
 internal sealed class TableResultWindow : Window
 {
     private enum ViewMode { Table, Markdown, PlainText }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     private readonly List<List<string>> _rows;
     private readonly Stack<List<List<string>>> _undoStack = new();
@@ -74,11 +80,31 @@ internal sealed class TableResultWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        ResizeMode = ResizeMode.CanResizeWithGrip;
+        WindowStyle = WindowStyle.SingleBorderWindow;
+        ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = true;
+        SetResourceReference(BackgroundProperty, "ThemeWindowBg");
+
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 44,
+            ResizeBorderThickness = new Thickness(0),
+            GlassFrameThickness = new Thickness(0),
+            UseAeroCaptionButtons = false,
+            CornerRadius = new CornerRadius(8, 8, 0, 0)
+        });
+
+        SourceInitialized += (_, _) =>
+        {
+            try
+            {
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero) return;
+                int corner = 2;
+                _ = DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
+            }
+            catch { }
+        };
 
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
         _toastTimer.Tick += (_, _) =>
@@ -92,24 +118,16 @@ internal sealed class TableResultWindow : Window
             }
         };
 
-        var outer = new Border
-        {
-            CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(1)
-        };
-        outer.SetResourceReference(Border.BackgroundProperty, "CardBg");
-        outer.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
-
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        outer.Child = root;
-        Content = outer;
+        Content = root;
 
         // ─── 1. 标题栏 ───
         var titleBar = new Grid { Background = Brushes.Transparent };
+        WindowChrome.SetIsHitTestVisibleInChrome(titleBar, true);
         titleBar.MouseLeftButtonDown += (_, e) =>
         {
             if (e.LeftButton == MouseButtonState.Pressed && e.OriginalSource is not Button)
@@ -178,6 +196,10 @@ internal sealed class TableResultWindow : Window
         closeBtn.Margin = new Thickness(4, 0, 0, 0);
         closeBtn.Click += (_, _) => Close();
 
+        WindowChrome.SetIsHitTestVisibleInChrome(_pinBtn, true);
+        WindowChrome.SetIsHitTestVisibleInChrome(minBtn, true);
+        WindowChrome.SetIsHitTestVisibleInChrome(closeBtn, true);
+
         titleRight.Children.Add(_pinBtn);
         titleRight.Children.Add(minBtn);
         titleRight.Children.Add(closeBtn);
@@ -186,6 +208,7 @@ internal sealed class TableResultWindow : Window
         titleBar.Children.Add(titleRight);
 
         var titleWrap = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Child = titleBar };
+        titleWrap.SetResourceReference(Border.BackgroundProperty, "TitlebarBg");
         titleWrap.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
         Grid.SetRow(titleWrap, 0);
         root.Children.Add(titleWrap);

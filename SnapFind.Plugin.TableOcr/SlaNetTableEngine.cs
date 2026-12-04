@@ -61,6 +61,12 @@ internal sealed class SlaNetTableEngine : IDisposable
         }
     }
 
+    public void WarmUp(string modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(modelPath) || !File.Exists(modelPath)) return;
+        _ = GetOrLoadSession(modelPath);
+    }
+
     public List<List<string>>? TryReconstruct(
         string modelPath,
         byte[] pngImage,
@@ -104,7 +110,9 @@ internal sealed class SlaNetTableEngine : IDisposable
             _session?.Dispose();
             var opts = new SessionOptions
             {
-                GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL
+                GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+                IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 4),
+                InterOpNumThreads = 1
             };
             var session = new InferenceSession(modelPath, opts);
             _tokens = BuildTokenTable(session);
