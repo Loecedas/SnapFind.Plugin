@@ -37,7 +37,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         Id = "SnapFind.Plugin.TableOcr",
         Name = "表格识别",
         NameEn = "Table OCR",
-        Version = "1.0.0",
+        Version = "1.0.1",
         Description = "框选表格即刻识别为可编辑网格，支持一键粘贴为 Excel 纯数据（TSV）、带格式表格（HTML）、CSV 与 Markdown。",
         DescriptionEn = "Capture tables into an editable grid and copy as TSV for spreadsheets, formatted HTML tables, CSV, or Markdown.",
         Author = "SnapFind Community",
