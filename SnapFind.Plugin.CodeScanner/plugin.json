@@ -1,0 +1,96 @@
+{
+  "id": "SnapFind.Plugin.CodeScanner",
+  "name": "二维码与条码",
+  "nameEn": "CodeScanner",
+  "version": "1.0.0",
+  "description": "截图时自动识别二维码与条形码，命中即直接输出码内容，未命中则照常走文字 OCR；支持同框多码、深色反色、小码放大与离线生成二维码钉屏。",
+  "descriptionEn": "Automatically decodes QR codes and barcodes during capture and outputs their payloads directly, falling back to OCR when none are found. Supports multi-code, dark-mode inversion, small-code upscaling, and offline QR pinning.",
+  "author": "SnapFind Community",
+  "apiVersion": 4,
+  "entry": "bin/SnapFind.Plugin.CodeScanner.dll",
+  "entryType": "SnapFind.Plugin.CodeScanner.CodeScannerPlugin",
+  "hasHotkey": false,
+  "hotkeysInSettings": false,
+  "permissions": [
+    "screenshot",
+    "clipboard",
+    "config",
+    "ui"
+  ],
+  "features": [
+    "截图前置识别：RapidOCR 与 PaddleOCR 下均生效，命中码直接输出码内容",
+    "解码增强与多码排序：自动处理深色反色、小尺寸码放大及同框多码",
+    "结构化展示与便捷操作：可读化展开 Wi-Fi / 名片 / OTP，支持剪贴板识码与生成二维码钉屏"
+  ],
+  "featuresEn": [
+    "Pre-OCR decoding: works with both RapidOCR and PaddleOCR, outputting code payloads directly",
+    "Enhanced decoding: handles dark-mode inversion, small-code upscaling, and multi-code sorting",
+    "Structured payloads & quick actions: readable Wi-Fi / vCard / OTP, clipboard scan, and QR pinning"
+  ],
+  "settings": [
+    {
+      "key": "decodeGroup",
+      "type": "group",
+      "label": "截图识别",
+      "labelEn": "Screenshot Scan",
+      "items": [
+        {
+          "key": "enablePreProcessor",
+          "type": "bool",
+          "label": "启用截图识别",
+          "labelEn": "Scan screenshots",
+          "description": "截图后先识别二维码 / 条形码，RapidOCR 与 PaddleOCR 下均生效",
+          "descriptionEn": "Scan codes before OCR runs; applies to both RapidOCR and PaddleOCR",
+          "default": true
+        },
+        {
+          "key": "enhanceDecode",
+          "type": "bool",
+          "label": "解码增强",
+          "labelEn": "Decode enhancement",
+          "description": "深色界面自动反色重试，小尺寸码 2× 放大后再解码",
+          "descriptionEn": "Retry with inverted colors on dark UI, and upscale small codes 2x before decoding",
+          "default": true
+        },
+        {
+          "key": "smartFormat",
+          "type": "bool",
+          "label": "结构化美化",
+          "labelEn": "Pretty-print payloads",
+          "description": "Wi-Fi / 电子名片 / 两步验证令牌按可读字段展开",
+          "descriptionEn": "Expand Wi-Fi / vCard / one-time-password payloads into readable fields",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "resultGroup",
+      "type": "group",
+      "label": "结果窗口",
+      "labelEn": "Result Window",
+      "items": [
+        {
+          "key": "showQrAction",
+          "type": "bool",
+          "label": "显示「生成二维码」按钮",
+          "labelEn": "Show “Generate QR” button",
+          "description": "把识别结果一键生成二维码并悬浮钉屏，方便手机直接扫",
+          "descriptionEn": "Turn the result text into a QR code pinned on screen for phones to scan",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "scanClipboard",
+      "type": "action",
+      "label": "识别剪贴板图片",
+      "labelEn": "Scan clipboard image",
+      "title": "立即识别",
+      "titleEn": "Scan Now",
+      "description": "不用截图，直接从剪贴板里的图片解码",
+      "descriptionEn": "Decode a code from the image currently on the clipboard",
+      "actionId": "scan-clipboard",
+      "buttonStyle": "primary"
+    }
+  ]
+}
