@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -12,15 +14,19 @@ using Application = System.Windows.Application;
 using Clipboard = System.Windows.Clipboard;
 using MessageBox = System.Windows.MessageBox;
 
+[assembly: InternalsVisibleTo("SnapFind.Plugin.SnapStudio.Tests")]
+
 namespace SnapFind.Plugin.SnapStudio;
 
-public sealed class SnapStudioPlugin : IPlugin, IUiContribution
+public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandProvider
 {
+    private static SnapStudioPlugin? _instance;
     private IHostServices? _host;
     private SnapStudioConfig _config = new();
     private readonly GlobalKeyboardHook _hook = new();
     private IHotkeyHandle? _hotkeyHandle;
     private CaptureOverlayWindow? _activeOverlay;
+    private CaptureHistoryWindow? _historyWindow;
     private readonly List<PinWindow> _pinWindows = new();
     private bool _disposed;
 
@@ -29,12 +35,12 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
         Id = "SnapFind.Plugin.SnapStudio",
         Name = "截图工坊",
         NameEn = "SnapStudio",
-        Version = "1.0.7",
-        Description = "离线截图、标注与钉屏工具：支持窗口列表无遮挡捕获、马赛克与高斯模糊智能打码、一键还原及本体 OCR 联动。",
-        DescriptionEn = "Offline screenshot, annotation, and pinning studio with window capture, smart mosaic/Gaussian blur redaction, and host OCR.",
+        Version = "1.0.1",
+        Description = "离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。",
+        DescriptionEn = "Offline capture, annotation, and pinning studio with window detection, smart redaction, and host OCR.",
         Author = "SnapFind Community",
-        ApiVersion = 1,
-        Entry = "bin/SnapFind.Plugin.SnapStudio.dll",
+        ApiVersion = 2,
+        Entry = "SnapFind.Plugin.SnapStudio.dll",
         EntryType = "SnapFind.Plugin.SnapStudio.SnapStudioPlugin",
         HasHotkey = true,
         DefaultHotkey = "Control,Shift+A"
@@ -47,8 +53,14 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
     private static Dispatcher UiDispatcher =>
         Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
 
+    internal static bool IsEnglish =>
+        _instance?._host?.Language?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal static string L(string zh, string en) => IsEnglish ? en : zh;
+
     public Task InitializeAsync(IHostServices host)
     {
+        _instance = this;
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _config = SnapStudioConfig.Load(host.ConfigDirectory);
         SeedSettingsIfEmpty(host);
@@ -80,6 +92,8 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
             _hook.Stop();
             _activeOverlay?.Close();
             _activeOverlay = null;
+            _historyWindow?.Close();
+            _historyWindow = null;
             foreach (var pin in _pinWindows.ToArray()) pin.Close();
             _pinWindows.Clear();
         });
@@ -177,6 +191,8 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
                 host.SetSetting("defaultSaveDirectory", _config.DefaultSaveDirectory);
             if (host.GetSetting<bool?>("enableTabWindowPicker") == null)
                 host.SetSetting("enableTabWindowPicker", _config.EnableTabWindowPicker);
+            if (host.GetSetting<bool?>("enableUiElementDetection") == null)
+                host.SetSetting("enableUiElementDetection", _config.EnableUiElementDetection);
             if (host.GetSetting<bool?>("preferPrintWindowCapture") == null)
                 host.SetSetting("preferPrintWindowCapture", _config.PreferPrintWindowCapture);
             if (host.GetSetting<bool?>("smartHoverDetectionEnabled") == null)
@@ -207,6 +223,7 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
             string? dir = _host.GetSetting<string>("defaultSaveDirectory");
             if (!string.IsNullOrWhiteSpace(dir)) _config.DefaultSaveDirectory = dir;
             _config.EnableTabWindowPicker = _host.GetSetting<bool?>("enableTabWindowPicker") ?? _config.EnableTabWindowPicker;
+            _config.EnableUiElementDetection = _host.GetSetting<bool?>("enableUiElementDetection") ?? _config.EnableUiElementDetection;
             _config.PreferPrintWindowCapture = _host.GetSetting<bool?>("preferPrintWindowCapture") ?? _config.PreferPrintWindowCapture;
             _config.SmartHoverDetectionEnabled = _host.GetSetting<bool?>("smartHoverDetectionEnabled") ?? _config.SmartHoverDetectionEnabled;
             _config.AlwaysShowMagnifier = _host.GetSetting<bool?>("alwaysShowMagnifier") ?? _config.AlwaysShowMagnifier;
@@ -220,7 +237,14 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
         UiDispatcher.BeginInvoke(new Action(StartCapture));
     }
 
-    public void StartCapture()
+    public IEnumerable<IPluginCommand> GetCommands()
+    {
+        yield return new RecentCapturesCommand(this);
+    }
+
+    public void StartCapture() => StartCaptureInternal(null);
+
+    private void StartCaptureInternal(CaptureHistoryEntry? initialHistory)
     {
         DispatchAsync(() =>
         {
@@ -233,7 +257,7 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
             try
             {
                 SyncConfigFromHost();
-                var overlay = new CaptureOverlayWindow(_config, _host, OnPinRequested, SaveConfig);
+                var overlay = new CaptureOverlayWindow(_config, _host, OnPinRequested, SaveConfig, initialHistory);
                 overlay.Closed += (_, _) => _activeOverlay = null;
                 _activeOverlay = overlay;
                 overlay.Show();
@@ -242,9 +266,50 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
             catch (Exception ex)
             {
                 Debug.WriteLine($"[SnapStudio] Capture failed: {ex}");
-                MessageBox.Show($"截图启动失败：{ex.Message}", "截图工坊", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(
+                    L($"截图启动失败：{ex.Message}", $"Failed to start capture: {ex.Message}"),
+                    L("截图工坊", "SnapStudio"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             }
         });
+    }
+
+    private void OpenHistoryWindow(Window? owner = null)
+    {
+        DispatchAsync(() =>
+        {
+            if (_historyWindow != null)
+            {
+                _historyWindow.RefreshList();
+                _historyWindow.Activate();
+                return;
+            }
+
+            var win = new CaptureHistoryWindow(
+                entry => StartCaptureInternal(entry),
+                PinHistoryEntry,
+                StartCapture,
+                owner);
+            win.Closed += (_, _) => _historyWindow = null;
+            _historyWindow = win;
+            win.Show();
+            win.Activate();
+        });
+    }
+
+    private void PinHistoryEntry(CaptureHistoryEntry entry)
+    {
+        var source = entry.CompositedBitmap ?? entry.Snapshot.Bitmap;
+        var rendered = ImageRedactionEngine.RenderFinalImage(source, entry.SelectionPixelRect, entry.Annotations);
+        double sx = 1.0, sy = 1.0;
+        if (Application.Current?.MainWindow != null)
+        {
+            var dpi = VisualTreeHelper.GetDpi(Application.Current.MainWindow);
+            if (dpi.DpiScaleX > 0.1) sx = dpi.DpiScaleX;
+            if (dpi.DpiScaleY > 0.1) sy = dpi.DpiScaleY;
+        }
+        OnPinRequested(rendered, sx, sy, null, null);
     }
 
     public void PinClipboardImage()
@@ -274,10 +339,53 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution
 
     private void OnPinRequested(BitmapSource image, double dpiScaleX, double dpiScaleY, double? left, double? top)
     {
-        var pin = new PinWindow(image, dpiScaleX, dpiScaleY, left, top, _config.DefaultSaveDirectory);
+        var pin = new PinWindow(image, dpiScaleX, dpiScaleY, left, top, _config.DefaultSaveDirectory, RecognizePinnedImageAsync);
         pin.Closed += (_, _) => _pinWindows.Remove(pin);
         _pinWindows.Add(pin);
         pin.Show();
+    }
+
+    private async Task<bool> RecognizePinnedImageAsync(BitmapSource image)
+    {
+        var host = _host;
+        if (host == null) return false;
+
+        var frozen = image.IsFrozen ? image : (BitmapSource)image.GetAsFrozen();
+        byte[] pngBytes = await Task.Run(() =>
+        {
+            using var ms = new MemoryStream();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(frozen));
+            encoder.Save(ms);
+            return ms.ToArray();
+        }).ConfigureAwait(false);
+
+        var commands = host.Commands;
+        if (commands == null) return false;
+
+        string text = await commands.RecognizeAsync(pngBytes).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        await commands.ShowResultAsync(text).ConfigureAwait(false);
+        return true;
+    }
+
+    private sealed class RecentCapturesCommand : IPluginCommand
+    {
+        private readonly SnapStudioPlugin _plugin;
+
+        public RecentCapturesCommand(SnapStudioPlugin plugin) => _plugin = plugin;
+
+        public string Id => "snapstudio.recent-captures";
+        public string DisplayName => L("最近截图", "Recent Captures");
+        public string? Description => L("查看并恢复编辑或钉屏最近截图", "View, restore, or pin recent captures");
+
+        public Task ExecuteAsync(PluginCommandContext context)
+        {
+            _plugin.OpenHistoryWindow(context.Owner);
+            return Task.CompletedTask;
+        }
     }
 
     private static void DispatchAsync(Action action)

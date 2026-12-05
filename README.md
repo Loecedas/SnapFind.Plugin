@@ -4,8 +4,9 @@
 
 ## 包含插件
 
+- [**二维码与条码 (`SnapFind.Plugin.CodeScanner`)**](./SnapFind.Plugin.CodeScanner/README.md) — 截图前置识别二维码与条形码，支持同框多码、深色反色、结构化展示与离线生成二维码钉屏。
 - [**截图工坊 (`SnapFind.Plugin.SnapStudio`)**](./SnapFind.Plugin.SnapStudio/README.md) — 离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。
-- [**表格识别 (`SnapFind.Plugin.TableOcr`)**](./SnapFind.Plugin.TableOcr/README.md) — 框选表格即刻识别为可编辑网格，支持 TSV、HTML、CSV 与 Markdown 导出。
+- [**表格识别 (`SnapFind.Plugin.TableOcr`)**](./SnapFind.Plugin.TableOcr/README.md) — 框选表格即刻识别为可编辑网格，支持连续多表合并、增强结构模型与 TSV / HTML / CSV / Markdown 导出。
 - [**智能翻译 (`SnapFind.Plugin.Translation`)**](./SnapFind.Plugin.Translation/README.md) — 联网双引擎翻译助手：支持 OCR 结果就地翻译、划词气泡与独立翻译窗口。
 
 ## 下载与安装

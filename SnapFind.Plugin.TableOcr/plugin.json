@@ -2,7 +2,7 @@
   "id": "SnapFind.Plugin.TableOcr",
   "name": "表格识别",
   "nameEn": "Table OCR",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "框选表格即刻识别为可编辑网格，支持一键粘贴为 Excel 纯数据（TSV）、带格式表格（HTML）、CSV 与 Markdown。",
   "descriptionEn": "Capture tables into an editable grid and copy as TSV for spreadsheets, formatted HTML tables, CSV, or Markdown.",
   "author": "SnapFind Community",
@@ -27,12 +27,12 @@
     }
   ],
   "features": [
-    "框选表格复用宿主 OCR 块坐标自动重建行列（支持有线 / 无线 / 空单元格）",
+    "框选表格复用宿主 OCR 块坐标自动重建行列（支持有线 / 无线 / 空单元格及连续多选区）",
     "可编辑表格网格：支持直接改字、Tab / Enter 跳格、右键增删行列与 Ctrl+Z 撤销",
     "双复制模式：粘贴为纯数据（TSV）与粘贴为表格（CF_HTML），另支持导出 CSV 与复制 Markdown"
   ],
   "featuresEn": [
-    "Reconstructs table rows and columns from host OCR blocks (wired, borderless, and sparse cells)",
+    "Reconstructs table rows and columns from host OCR blocks (wired, borderless, sparse cells, and multi-region captures)",
     "Editable grid with inline editing, Tab/Enter navigation, context-menu row/column edits, and Ctrl+Z undo",
     "Dedicated Paste Data (TSV) and Paste Table (CF_HTML) actions, plus CSV export and Markdown copy"
   ],
@@ -96,8 +96,8 @@
           "type": "bool",
           "label": "优先使用 SLANet_plus 结构模型",
           "labelEn": "Prefer SLANet_plus structure model",
-          "description": "提升合并单元格与复杂无线表识别精度；未下载时自动使用坐标聚类",
-          "descriptionEn": "Improves merged cells and borderless tables; falls back to clustering if not downloaded",
+          "description": "开启且模型就绪时启用，否则自动回落坐标聚类",
+          "descriptionEn": "Active when downloaded; otherwise falls back to clustering",
           "default": true
         },
         {

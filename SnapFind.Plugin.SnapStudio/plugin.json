@@ -2,12 +2,12 @@
   "id": "SnapFind.Plugin.SnapStudio",
   "name": "截图工坊",
   "nameEn": "SnapStudio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。",
   "descriptionEn": "Offline capture, annotation, and pinning studio with window detection, smart redaction, and host OCR.",
   "author": "SnapFind Community",
-  "apiVersion": 1,
-  "entry": "bin/SnapFind.Plugin.SnapStudio.dll",
+  "apiVersion": 2,
+  "entry": "SnapFind.Plugin.SnapStudio.dll",
   "entryType": "SnapFind.Plugin.SnapStudio.SnapStudioPlugin",
   "hasHotkey": true,
   "hotkeysInSettings": true,
@@ -55,6 +55,13 @@
           "type": "bool",
           "label": "选区阶段启用 Tab 纵向窗口列表与悬停探测",
           "labelEn": "Enable Tab window picker & hover detection",
+          "default": true
+        },
+        {
+          "key": "enableUiElementDetection",
+          "type": "bool",
+          "label": "选区阶段启用 UI 元素级智能吸附（按钮 / 卡片 / 输入框）",
+          "labelEn": "Enable UI Automation element-level hover snapping",
           "default": true
         },
         {

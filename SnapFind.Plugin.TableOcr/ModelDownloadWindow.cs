@@ -1,12 +1,15 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Shell;
 
 namespace SnapFind.Plugin.TableOcr;
 
@@ -29,36 +32,45 @@ internal sealed class ModelDownloadWindow : Window
     private readonly Button _secButton;
     private readonly Button _actButton;
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
     public ModelDownloadWindow(string pluginDataDir)
     {
         _pluginDataDir = pluginDataDir;
 
         Title = TableOcrPlugin.L("下载 SLANet_plus 模型", "Download SLANet_plus Model");
-        Width = 468;
+        Width = 460;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        WindowStyle = WindowStyle.SingleBorderWindow;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = false;
         Topmost = true;
+        SnapsToDevicePixels = true;
+        UseLayoutRounding = true;
+        SetResourceReference(BackgroundProperty, "ThemeWindowBg");
 
-        var outer = new Border
+        WindowChrome.SetWindowChrome(this, new WindowChrome
         {
-            Margin = new Thickness(16),
-            Effect = WindowChromeHelper.CreateWindowShadow()
-        };
+            CaptionHeight = 44,
+            ResizeBorderThickness = new Thickness(6),
+            GlassFrameThickness = new Thickness(0),
+            UseAeroCaptionButtons = false,
+            CornerRadius = new CornerRadius(8, 8, 0, 0)
+        });
 
-        var card = new Border
+        SourceInitialized += (_, _) =>
         {
-            CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(1),
-            SnapsToDevicePixels = true
+            try
+            {
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero) return;
+                int corner = 2;
+                _ = DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
+            }
+            catch { }
         };
-        card.SetResourceReference(Border.BackgroundProperty, "SurfaceCard");
-        card.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
-        WindowChromeHelper.AttachRoundedClip(card, 10);
 
         var root = new StackPanel();
 
@@ -66,8 +78,17 @@ internal sealed class ModelDownloadWindow : Window
         var titleBar = CreateTitleBar();
         root.Children.Add(titleBar);
 
-        // 2. 内容区
-        var body = new StackPanel { Margin = new Thickness(18, 18, 18, 16) };
+        var bodyWrap = new Border { Padding = new Thickness(16, 14, 16, 6) };
+        var bodyCard = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(16, 14, 16, 14)
+        };
+        bodyCard.SetResourceReference(Border.BackgroundProperty, "CardBg");
+        bodyCard.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
+
+        var body = new StackPanel();
 
         var headGrid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         headGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -79,7 +100,7 @@ internal sealed class ModelDownloadWindow : Window
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
-        _titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        _titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
 
         _srcText = new TextBlock
         {
@@ -124,15 +145,16 @@ internal sealed class ModelDownloadWindow : Window
         _subText.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
         body.Children.Add(_subText);
 
-        root.Children.Add(body);
+        bodyCard.Child = body;
+        bodyWrap.Child = bodyCard;
+        root.Children.Add(bodyWrap);
 
-        // 3. 底栏
         var footBorder = new Border
         {
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(16, 10, 16, 12)
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(16, 8, 16, 14)
         };
-        footBorder.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
 
         var footGrid = new Grid();
         footGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -158,7 +180,7 @@ internal sealed class ModelDownloadWindow : Window
             Cursor = Cursors.Hand
         };
         WindowChromeHelper.ApplyActionStyle(_secButton, primary: false);
-        _secButton.Click += (_, _) => Close();
+        _secButton.Click += (_, _) => _secAction?.Invoke();
 
         _actButton = new Button
         {
@@ -178,16 +200,21 @@ internal sealed class ModelDownloadWindow : Window
         footBorder.Child = footGrid;
         root.Children.Add(footBorder);
 
-        card.Child = root;
-        outer.Child = card;
-        Content = outer;
+        Content = root;
 
         Closed += (_, _) => _cts?.Cancel();
-        Loaded += (_, _) => _ = StartDownloadAsync();
+        Loaded += (_, _) =>
+        {
+            if (TableModelManager.IsModelReady(_pluginDataDir))
+                SetAlreadyReadyState(TableModelManager.GetModelPath(_pluginDataDir));
+            else
+                _ = StartDownloadAsync();
+        };
     }
 
     private double _lastRatio;
     private Action? _currentAction;
+    private Action? _secAction;
 
     private Border CreateTitleBar()
     {
@@ -195,15 +222,17 @@ internal sealed class ModelDownloadWindow : Window
         {
             Height = 44,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(14, 0, 10, 0)
+            Padding = new Thickness(16, 0, 0, 0)
         };
+        bar.SetResourceReference(Border.BackgroundProperty, "TitlebarBg");
         bar.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
-        bar.MouseLeftButtonDown += (_, e) =>
+
+        var grid = new Grid();
+        WindowChrome.SetIsHitTestVisibleInChrome(grid, true);
+        grid.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         };
-
-        var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -234,16 +263,34 @@ internal sealed class ModelDownloadWindow : Window
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
-        title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
 
         left.Children.Add(icon);
         left.Children.Add(title);
 
-        var closeBtn = WindowChromeHelper.CreateCaptionButton(
-            "GeoClose",
-            "M18 6 L6 18 M6 6 L18 18",
-            TableOcrPlugin.L("关闭", "Close"),
-            isClose: true);
+        Button closeBtn;
+        if (TryFindResource("CloseButtonStyle") is Style closeStyle)
+        {
+            closeBtn = new Button
+            {
+                Style = closeStyle,
+                Width = 44,
+                Height = 44,
+                Focusable = false,
+                Padding = new Thickness(0),
+                ToolTip = TableOcrPlugin.L("关闭", "Close")
+            };
+        }
+        else
+        {
+            closeBtn = WindowChromeHelper.CreateCaptionButton(
+                "GeoClose",
+                "M18 6 L6 18 M6 6 L18 18",
+                TableOcrPlugin.L("关闭", "Close"),
+                isClose: true);
+            closeBtn.Margin = new Thickness(0, 0, 8, 0);
+        }
+        WindowChrome.SetIsHitTestVisibleInChrome(closeBtn, true);
         closeBtn.Click += (_, _) => Close();
         Grid.SetColumn(closeBtn, 1);
 
@@ -324,7 +371,7 @@ internal sealed class ModelDownloadWindow : Window
 
     private void SetDownloadingState()
     {
-        _titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        _titleText.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
         _titleText.Text = TableOcrPlugin.L("正在下载 slanet-plus.onnx…", "Downloading slanet-plus.onnx...");
         _srcText.Text = TableOcrPlugin.L("来源：魔搭社区 · 0%", "Source: ModelScope · 0%");
         _progBar.SetResourceReference(Border.BackgroundProperty, "BrandBlue");
@@ -360,6 +407,28 @@ internal sealed class ModelDownloadWindow : Window
         _currentAction = Close;
     }
 
+    private void SetAlreadyReadyState(string path)
+    {
+        double sizeMb = 0;
+        try { sizeMb = new FileInfo(path).Length / (1024.0 * 1024.0); } catch { }
+
+        _titleText.Foreground = WindowChromeHelper.SuccessBrush;
+        _titleText.Text = TableOcrPlugin.L("✓ 模型已就绪，已启用 SLANet_plus", "✓ Model Ready · SLANet_plus Enabled");
+        _srcText.Text = TableOcrPlugin.L($"本地模型 · {sizeMb:F1} MB", $"Local · {sizeMb:F1} MB");
+        _progBar.Background = WindowChromeHelper.SuccessBrush;
+        UpdateProgressRatio(1.0);
+        _subText.Text = TableOcrPlugin.L($"存放路径：{path}", $"Path: {path}");
+        _tipText.Text = TableOcrPlugin.L("无需重复下载；如需更新可点左侧按钮", "Already ready; click Re-download only if needed");
+
+        _secButton.Content = TableOcrPlugin.L("重新下载", "Re-download");
+        _secButton.Visibility = Visibility.Visible;
+        _secAction = () => _ = StartDownloadAsync();
+
+        _actButton.Content = TableOcrPlugin.L("完成", "Done");
+        WindowChromeHelper.ApplyActionStyle(_actButton, primary: true);
+        _currentAction = Close;
+    }
+
     private void SetFailState(string reason)
     {
         _titleText.Foreground = WindowChromeHelper.DangerBrush;
@@ -372,7 +441,9 @@ internal sealed class ModelDownloadWindow : Window
             $"Reason: {reason}. Check network or proxy settings and retry.");
         _tipText.Text = TableOcrPlugin.L("未下载前仍可使用本地坐标聚类识别", "Local clustering remains available");
 
+        _secButton.Content = TableOcrPlugin.L("关闭", "Close");
         _secButton.Visibility = Visibility.Visible;
+        _secAction = Close;
         _actButton.Content = TableOcrPlugin.L("重试下载", "Retry");
         WindowChromeHelper.ApplyActionStyle(_actButton, primary: true);
         _currentAction = () => _ = StartDownloadAsync();

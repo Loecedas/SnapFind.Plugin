@@ -116,7 +116,7 @@ internal static class WindowChromeHelper
         else
         {
             var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hoverTrigger.Setters.Add(new Setter(Control.ForegroundProperty, GetBrush("TextPrimary", "#1B1F26")));
+            hoverTrigger.Setters.Add(new Setter(Control.ForegroundProperty, GetBrush("TextMain", "#1B1F26")));
             btnStyle.Triggers.Add(hoverTrigger);
 
             var pinnedTrigger = new Trigger { Property = FrameworkElement.TagProperty, Value = "pinned" };

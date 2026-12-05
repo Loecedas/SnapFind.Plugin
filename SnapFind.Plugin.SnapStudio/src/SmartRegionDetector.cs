@@ -219,19 +219,20 @@ public static partial class SmartRegionDetector
                 if (lineMaxX > lineMinX && lineMaxY > lineMinY)
                 {
                     var lineBounds = new Rect(lineMinX, lineMinY, lineMaxX - lineMinX, lineMaxY - lineMinY);
-                    var lineSensitiveTag = ClassifySensitiveText(line.Text);
-
-                    if (line.Words.Count > 1 || lineSensitiveTag != null)
+                    if (line.Words.Count > 1)
                     {
                         results.Add(new DetectedRegion
                         {
                             Bounds = lineBounds,
-                            Kind = lineSensitiveTag != null ? DetectedRegionKind.SensitiveText : DetectedRegionKind.OcrLine,
-                            Label = lineSensitiveTag != null ? $"敏感行 · {lineSensitiveTag}" : "整行文本",
+                            Kind = DetectedRegionKind.OcrLine,
+                            Label = "整行文本",
                             Text = line.Text,
-                            IsSensitive = lineSensitiveTag != null
+                            IsSensitive = false
                         });
                     }
+
+                    // 整行去空格拼接后做跨词正则匹配，并精确映射回命中的单词坐标框（避免遮挡前缀标签如“手机号：”）
+                    AddCrossWordSensitiveRegions(line.Words, offsetX, offsetY, results);
                 }
             }
         }
@@ -384,6 +385,79 @@ public static partial class SmartRegionDetector
         return regions;
     }
 
+    private static void AddCrossWordSensitiveRegions(
+        IReadOnlyList<OcrWord> words,
+        int offsetX,
+        int offsetY,
+        List<DetectedRegion> results)
+    {
+        if (words.Count == 0) return;
+
+        var sb = new System.Text.StringBuilder();
+        var spans = new List<(int Start, int End, Rect Bounds, string Text)>(words.Count);
+        foreach (var w in words)
+        {
+            var wr = w.BoundingRect;
+            if (wr.Width < 4 || wr.Height < 4 || string.IsNullOrWhiteSpace(w.Text))
+                continue;
+            string token = w.Text.Trim();
+            int start = sb.Length;
+            sb.Append(token);
+            int end = sb.Length;
+            var b = new Rect(offsetX + wr.X, offsetY + wr.Y, wr.Width, wr.Height);
+            b.Inflate(2, 2);
+            spans.Add((start, end, b, token));
+        }
+
+        if (spans.Count == 0) return;
+        string compact = sb.ToString();
+
+        foreach (var (label, regex) in SensitivePatterns)
+        {
+            foreach (Match m in regex.Matches(compact))
+            {
+                if (!m.Success || m.Length == 0) continue;
+                int mStart = m.Index;
+                int mEnd = m.Index + m.Length;
+
+                Rect union = Rect.Empty;
+                foreach (var sp in spans)
+                {
+                    if (sp.End > mStart && sp.Start < mEnd)
+                    {
+                        var partBounds = sp.Bounds;
+                        int len = Math.Max(1, sp.End - sp.Start);
+                        int localStart = Math.Max(0, mStart - sp.Start);
+                        int localEnd = Math.Min(len, mEnd - sp.Start);
+                        if (localStart > 0 || localEnd < len)
+                        {
+                            double xLeft = partBounds.Left + partBounds.Width * ((double)localStart / len);
+                            double xRight = partBounds.Left + partBounds.Width * ((double)localEnd / len);
+                            if (xRight - xLeft >= 6)
+                                partBounds = new Rect(xLeft, partBounds.Top, xRight - xLeft, partBounds.Height);
+                        }
+                        union = union.IsEmpty ? partBounds : Rect.Union(union, partBounds);
+                    }
+                }
+
+                if (union.IsEmpty) continue;
+
+                bool dup = results.Any(r => r.IsSensitive && ComputeIoU(r.Bounds, union) > 0.78);
+                if (!dup)
+                {
+                    results.Add(new DetectedRegion
+                    {
+                        Bounds = union,
+                        Kind = DetectedRegionKind.SensitiveText,
+                        Label = $"敏感信息 · {label}",
+                        Text = m.Value,
+                        IsSensitive = true
+                    });
+                }
+            }
+        }
+    }
+
     private static string? ClassifySensitiveText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
@@ -404,7 +478,7 @@ public static partial class SmartRegionDetector
         return unionArea <= 0 ? 0 : interArea / unionArea;
     }
 
-    [GeneratedRegex(@"(?<!\d)1[3-9]\d{9}(?!\d)")]
+    [GeneratedRegex(@"(?<!\d)1[3-9]\d(?:[-\s]?\d{4}){2}(?!\d)")]
     private static partial Regex PhoneRegex();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")]
@@ -419,6 +493,6 @@ public static partial class SmartRegionDetector
     [GeneratedRegex(@"(?<!\d)\d{16,19}(?!\d)")]
     private static partial Regex BankCardRegex();
 
-    [GeneratedRegex(@"\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b")]
+    [GeneratedRegex(@"\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}|AKIA[0-9A-Z]{16})\b")]
     private static partial Regex TokenRegex();
 }

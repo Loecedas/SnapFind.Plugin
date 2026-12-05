@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using SnapFind.Plugin.Abstractions;
 using Application = System.Windows.Application;
+
+[assembly: InternalsVisibleTo("SnapFind.Plugin.TableOcr.Tests")]
 
 namespace SnapFind.Plugin.TableOcr;
 
@@ -34,7 +37,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         Id = "SnapFind.Plugin.TableOcr",
         Name = "表格识别",
         NameEn = "Table OCR",
-        Version = "1.0.0",
+        Version = "1.0.1",
         Description = "框选表格即刻识别为可编辑网格，支持一键粘贴为 Excel 纯数据（TSV）、带格式表格（HTML）、CSV 与 Markdown。",
         DescriptionEn = "Capture tables into an editable grid and copy as TSV for spreadsheets, formatted HTML tables, CSV, or Markdown.",
         Author = "SnapFind Community",
@@ -77,7 +80,24 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
     public Task ActivateAsync()
     {
         RegisterCaptureHotkey(_captureHotkey);
+        PreloadStructureModelInBackground();
         return Task.CompletedTask;
+    }
+
+    private void PreloadStructureModelInBackground()
+    {
+        IHostServices? host = _host;
+        if (host == null || _disposed || !_useStructureModel) return;
+
+        string dataDir = host.PluginDataDirectory;
+        if (!TableModelManager.IsModelReady(dataDir)) return;
+
+        string modelPath = TableModelManager.GetModelPath(dataDir);
+        _ = Task.Run(() =>
+        {
+            try { _slaNet.WarmUp(modelPath); }
+            catch { }
+        });
     }
 
     public Task DeactivateAsync()
@@ -211,34 +231,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
 
             if (result.Canceled) return;
 
-            List<List<string>>? matrix = null;
-            string engineTag = L("坐标聚类", "Cluster");
-
-            if (_useStructureModel &&
-                result.BlocksAvailable &&
-                result.PngImage != null &&
-                TableModelManager.IsModelReady(host.PluginDataDirectory))
-            {
-                try
-                {
-                    matrix = _slaNet.TryReconstruct(
-                        TableModelManager.GetModelPath(host.PluginDataDirectory),
-                        result.PngImage,
-                        result.Blocks);
-                    if (matrix != null) engineTag = "SLANet_plus";
-                }
-                catch (Exception ex)
-                {
-                    host.Log($"SLANet_plus fallback to cluster: {ex.Message}", LogLevel.Warn);
-                    matrix = null;
-                }
-            }
-
-            matrix ??= TableReconstructor.Reconstruct(
-                result.BlocksAvailable ? result.Blocks : null,
-                result.Text);
-
-            matrix = CleanEmptyRowsAndColumns(matrix);
+            var (matrix, engineTag) = BuildMatrixFromCaptureResult(host, result);
             int maxCols = matrix.Count > 0 ? matrix[0].Count : 0;
 
             string? autoCopiedMode = null;
@@ -262,6 +255,106 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         {
             _isCapturing = false;
         }
+    }
+
+    internal (List<List<string>> Matrix, string EngineTag) BuildMatrixFromCaptureResult(
+        IHostServices host,
+        TableCaptureResult result)
+    {
+        IReadOnlyList<TableRegionResult> regions = result.Regions.Count > 0
+            ? result.Regions
+            : new[]
+            {
+                new TableRegionResult
+                {
+                    Text = result.Text,
+                    PngImage = result.PngImage,
+                    Blocks = result.Blocks,
+                    BlocksAvailable = result.BlocksAvailable
+                }
+            };
+
+        var merged = new List<List<string>>();
+        bool anyBlocksAvailable = false;
+        int slaNetCount = 0;
+
+        foreach (TableRegionResult region in regions)
+        {
+            if (region.BlocksAvailable) anyBlocksAvailable = true;
+            var (regionMatrix, usedSlaNet) = ReconstructSingleRegion(host, region);
+            if (usedSlaNet) slaNetCount++;
+
+            if (regionMatrix.Count == 1 && regionMatrix[0].All(string.IsNullOrWhiteSpace))
+                continue;
+
+            merged.AddRange(regionMatrix);
+        }
+
+        if (merged.Count == 0)
+            merged.Add(new List<string> { "" });
+
+        int maxCols = Math.Max(1, merged.Max(r => r.Count));
+        foreach (var row in merged)
+        {
+            while (row.Count < maxCols) row.Add("");
+        }
+
+        merged = CleanEmptyRowsAndColumns(merged);
+
+        string engineTag;
+        if (!anyBlocksAvailable)
+        {
+            host.Log("Table capture completed without OCR block coordinates; falling back to plain text.", LogLevel.Warn);
+            engineTag = L("无坐标降级", "No-coord Fallback");
+        }
+        else if (slaNetCount == regions.Count)
+        {
+            engineTag = "SLANet_plus";
+        }
+        else if (slaNetCount > 0)
+        {
+            engineTag = L("SLANet_plus + 聚类", "SLANet_plus + Cluster");
+        }
+        else
+        {
+            engineTag = L("坐标聚类", "Cluster");
+        }
+
+        return (merged, engineTag);
+    }
+
+    private (List<List<string>> Matrix, bool UsedSlaNet) ReconstructSingleRegion(
+        IHostServices host,
+        TableRegionResult region)
+    {
+        List<List<string>>? matrix = null;
+        bool usedSlaNet = false;
+
+        if (_useStructureModel &&
+            region.BlocksAvailable &&
+            region.PngImage != null &&
+            TableModelManager.IsModelReady(host.PluginDataDirectory))
+        {
+            try
+            {
+                matrix = _slaNet.TryReconstruct(
+                    TableModelManager.GetModelPath(host.PluginDataDirectory),
+                    region.PngImage,
+                    region.Blocks);
+                usedSlaNet = matrix != null;
+            }
+            catch (Exception ex)
+            {
+                host.Log($"SLANet_plus fallback to cluster: {ex.Message}", LogLevel.Warn);
+                matrix = null;
+            }
+        }
+
+        matrix ??= TableReconstructor.Reconstruct(
+            region.BlocksAvailable ? region.Blocks : null,
+            region.Text);
+
+        return (matrix, usedSlaNet);
     }
 
     private static List<List<string>> CleanEmptyRowsAndColumns(List<List<string>> matrix)
