@@ -25,6 +25,7 @@ internal static class Win32Native
 
     public const int GWL_EXSTYLE = -20;
     public const int WS_EX_TRANSPARENT = 0x00000020;
+    public const int WS_EX_NOACTIVATE = 0x08000000;
 
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
@@ -121,8 +122,14 @@ internal static class Win32Native
     [DllImport("user32.dll")]
     public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
+    public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
     [DllImport("user32.dll")]
     public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
@@ -151,6 +158,77 @@ internal static class Win32Native
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public int mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    private const uint INPUT_MOUSE = 0;
+    private const uint MOUSEEVENTF_WHEEL = 0x0800;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetCursorPos(int X, int Y);
+
+    private const uint WM_MOUSEWHEEL = 0x020A;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(POINT Point);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    public static bool PostMouseWheel(int screenX, int screenY, int wheelDelta)
+    {
+        try
+        {
+            IntPtr targetHwnd = WindowFromPoint(new POINT { X = screenX, Y = screenY });
+            if (targetHwnd != IntPtr.Zero)
+            {
+                IntPtr wParam = new IntPtr((wheelDelta & 0xFFFF) << 16);
+                IntPtr lParam = new IntPtr(((screenY & 0xFFFF) << 16) | (screenX & 0xFFFF));
+                return PostMessage(targetHwnd, WM_MOUSEWHEEL, wParam, lParam);
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    public static void SendInputMouseWheel(int wheelDelta)
+    {
+        try
+        {
+            var input = new INPUT
+            {
+                type = INPUT_MOUSE,
+                mi = new MOUSEINPUT
+                {
+                    mouseData = wheelDelta,
+                    dwFlags = MOUSEEVENTF_WHEEL
+                }
+            };
+            SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+        }
+        catch { }
+    }
 
     public static bool TryGetCursorPos(out int x, out int y)
     {
@@ -229,7 +307,13 @@ public static class ScreenCaptureService
         };
     }
 
-    private static (BitmapSource Bitmap, byte[] Pixels, int Stride) CaptureRegionBgra32(int x, int y, int width, int height)
+    public static byte[] CaptureRegionPixels(int x, int y, int width, int height)
+    {
+        var (_, pixels, _) = CaptureRegionBgra32(x, y, width, height);
+        return pixels;
+    }
+
+    internal static (BitmapSource Bitmap, byte[] Pixels, int Stride) CaptureRegionBgra32(int x, int y, int width, int height)
     {
         IntPtr screenDc = Win32Native.GetDC(IntPtr.Zero);
         if (screenDc == IntPtr.Zero)

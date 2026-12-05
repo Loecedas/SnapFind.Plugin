@@ -27,12 +27,15 @@ public sealed class SnapStudioConfig
     public bool SmartHoverDetectionEnabled { get; set; } = true;
     public int DefaultMosaicBlockSize { get; set; } = 12;
     public int DefaultGaussianRadius { get; set; } = 10;
+    public string DefaultSolidBlockColor { get; set; } = "#0F172A";
+    public bool SolidBlockLightBorder { get; set; } = true;
     public string DefaultStrokeColor { get; set; } = "#FF3B30";
     public double DefaultStrokeThickness { get; set; } = 3.0;
     public bool AlwaysShowMagnifier { get; set; } = false;
     public bool AutoCopyOnDoubleClick { get; set; } = true;
     public bool PreferPrintWindowCapture { get; set; } = true;
     public bool EnableTabWindowPicker { get; set; } = true;
+    public bool EnableUiElementDetection { get; set; } = true;
 
     public static SnapStudioConfig Load(string? configDir)
     {
@@ -51,6 +54,8 @@ public sealed class SnapStudioConfig
                             cfg.DefaultSaveDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                         cfg.DefaultMosaicBlockSize = Math.Clamp(cfg.DefaultMosaicBlockSize, 4, 48);
                         cfg.DefaultGaussianRadius = Math.Clamp(cfg.DefaultGaussianRadius, 2, 30);
+                        if (string.IsNullOrWhiteSpace(cfg.DefaultSolidBlockColor))
+                            cfg.DefaultSolidBlockColor = "#0F172A";
                         return cfg;
                     }
                 }

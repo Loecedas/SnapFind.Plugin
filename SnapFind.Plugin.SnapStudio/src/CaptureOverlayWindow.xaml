@@ -10,6 +10,8 @@
         Cursor="Cross"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         Loaded="Window_Loaded"
         KeyboardNavigation.TabNavigation="None"
         PreviewKeyDown="Window_KeyDown"
@@ -103,6 +105,41 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#FF005A9E" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="OutlineActionBtnStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="5"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBg}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeBorderBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -244,21 +281,86 @@
         <Style x:Key="SwatchBtnStyle" TargetType="Button">
             <Setter Property="Width" Value="18" />
             <Setter Property="Height" Value="18" />
-            <Setter Property="Margin" Value="3,0" />
+            <Setter Property="Margin" Value="2.5,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="SwatchBd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="#AAFFFFFF"
-                                BorderThickness="1.5"
-                                CornerRadius="9" />
+                        <Border x:Name="OuterRing" CornerRadius="10" Padding="1.5" BorderThickness="1.5" BorderBrush="Transparent">
+                            <Border x:Name="SwatchBd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="#330F172A"
+                                    BorderThickness="1"
+                                    CornerRadius="8" />
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="SwatchBd" Property="BorderBrush" Value="White" />
-                                <Setter TargetName="SwatchBd" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="OuterRing" Property="BorderBrush" Value="#660078D4" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Selected">
+                                <Setter TargetName="OuterRing" Property="BorderBrush" Value="#FF0078D4" />
+                                <Setter TargetName="SwatchBd" Property="BorderThickness" Value="0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CustomSwatchBtnStyle" TargetType="Button">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Margin" Value="2.5,0" />
+            <Setter Property="Background" Value="#FFF1F5F9" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="OuterRing" CornerRadius="10" Padding="1.5" BorderThickness="1.5" BorderBrush="Transparent">
+                            <Border x:Name="CircleBd" Background="{TemplateBinding Background}" BorderBrush="#FFCBD5E1" BorderThickness="1" CornerRadius="8">
+                                <Path x:Name="PlusGlyph" Data="M4,8 L12,8 M8,4 L8,12"
+                                      Stroke="#FF475569" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Width="8" Height="8" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="OuterRing" Property="BorderBrush" Value="#660078D4" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Selected">
+                                <Setter TargetName="OuterRing" Property="BorderBrush" Value="#FF0078D4" />
+                                <Setter TargetName="CircleBd" Property="BorderThickness" Value="0" />
+                                <Setter TargetName="PlusGlyph" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PopupCloseBtnStyle" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSub}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <Path Data="M4,4 L11,11 M11,4 L4,11"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Width="9" Height="9" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#FFE81123" />
+                                <Setter Property="Foreground" Value="White" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -311,11 +413,40 @@
                 Visibility="Collapsed"
                 IsHitTestVisible="False" />
 
+        <Border x:Name="HoverElementBadge"
+                Background="#EB0F172A"
+                BorderBrush="#FF334155"
+                BorderThickness="1"
+                CornerRadius="4"
+                Padding="7,2"
+                UseLayoutRounding="True"
+                SnapsToDevicePixels="True"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="HoverElementBadgeText"
+                       Foreground="#FFF8FAFC"
+                       FontSize="11"
+                       FontFamily="Microsoft YaHei UI, Segoe UI"
+                       TextWrapping="NoWrap"
+                       Text="" />
+        </Border>
+
         <Border x:Name="SelectionBorder"
                 BorderBrush="#FF38BDF8"
                 BorderThickness="1.5"
                 Visibility="Collapsed"
                 IsHitTestVisible="False" />
+
+        <Canvas x:Name="ResizeHandlesLayer" Visibility="Collapsed" IsHitTestVisible="False">
+            <Ellipse x:Name="HandleTL" Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleT"  Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleTR" Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleR"  Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleBR" Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleB"  Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleBL" Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+            <Ellipse x:Name="HandleL"  Width="10" Height="10" Fill="White" Stroke="#FF0078D4" StrokeThickness="2" />
+        </Canvas>
 
         <Rectangle x:Name="SmartHoverRect"
                    Stroke="#FF38BDF8"
@@ -384,13 +515,13 @@
                 Background="{DynamicResource ThemeCardBg}"
                 BorderBrush="{DynamicResource ThemeBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="10"
+                CornerRadius="6"
                 Padding="12,6"
+                
+                UseLayoutRounding="True"
+                SnapsToDevicePixels="True"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.22" Color="#FF0F172A" />
-            </Border.Effect>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="左键拖拽" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
@@ -423,6 +554,11 @@
                 <TextBlock Text="切换格式" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
 
                 <Border Style="{StaticResource KeycapStyle}">
+                    <TextBlock Text="Ctrl+Shift+Z" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="恢复上次" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="Esc" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
                 <TextBlock Text="退出" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" />
@@ -445,11 +581,7 @@
               Cursor="Arrow"
               Visibility="Collapsed"
               Width="360">
-            <Border CornerRadius="8" Background="{DynamicResource ThemeCardBg}">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.24" Color="#FF0F172A" />
-                </Border.Effect>
-            </Border>
+
             <Border Background="{DynamicResource ThemeCardBg}"
                     BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="1"
@@ -472,25 +604,34 @@
                 Background="#EB18181B"
                 BorderBrush="#40FFFFFF"
                 BorderThickness="1"
-                CornerRadius="7"
-                Padding="5"
+                CornerRadius="6"
+                Padding="6"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
-            <StackPanel Width="106">
-                <Grid Width="100" Height="68" ClipToBounds="True">
-                    <Image x:Name="MagnifierImage"
-                           Stretch="Fill"
-                           RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                    <Line X1="50" Y1="0" X2="50" Y2="68" Stroke="#BB38BDF8" StrokeThickness="1" />
-                    <Line X1="0" Y1="34" X2="100" Y2="34" Stroke="#BB38BDF8" StrokeThickness="1" />
-                    <Rectangle Width="6" Height="6" Stroke="White" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Grid>
-                <StackPanel Margin="1,4,1,0">
-                    <TextBlock x:Name="MagnifierCoordText" Foreground="#FFA1A1AA" FontSize="10" FontFamily="Consolas" Text="X:0 Y:0" />
-                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0" VerticalAlignment="Center">
-                        <Border x:Name="MagnifierColorPreview" Width="10" Height="10" CornerRadius="2" BorderBrush="#88FFFFFF" BorderThickness="1" Margin="0,0,5,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="MagnifierColorText" Foreground="#FFF4F4F5" FontSize="10" FontFamily="Consolas" Text="#000000" VerticalAlignment="Center" />
-                    </StackPanel>
+            <StackPanel Width="112">
+                <Border CornerRadius="3" ClipToBounds="True" Width="112" Height="50">
+                    <Grid Width="112" Height="50">
+                        <Image x:Name="MagnifierImage"
+                               Stretch="Fill"
+                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <Line X1="56" Y1="0" X2="56" Y2="50" Stroke="#BB38BDF8" StrokeThickness="1" />
+                        <Line X1="0" Y1="25" X2="112" Y2="25" Stroke="#BB38BDF8" StrokeThickness="1" />
+                        <Rectangle Width="6" Height="6" Stroke="White" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <StackPanel Margin="0,5,0,0">
+                    <TextBlock x:Name="MagnifierCoordText" Foreground="#FFA1A1AA" FontSize="10" FontFamily="Consolas" TextWrapping="NoWrap" Text="X:0 Y:0" />
+                    <Grid Margin="0,3,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="MagnifierColorPreview" Width="9" Height="9" CornerRadius="2" BorderBrush="#88FFFFFF" BorderThickness="1" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="MagnifierColorText" Foreground="#FFF4F4F5" FontSize="10" FontWeight="SemiBold" FontFamily="Consolas" TextWrapping="NoWrap" Text="#000000" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="MagnifierCopyHintText" Grid.Column="1" Foreground="#FF60A5FA" FontSize="10" FontFamily="Microsoft YaHei UI, Consolas" Text="C 复制" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
                 </StackPanel>
             </StackPanel>
         </Border>
@@ -503,13 +644,30 @@
             <Border Background="{DynamicResource ThemeCardBg}"
                     BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="10"
-                    Padding="6,4">
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.28" Color="#FF0F172A" />
-                </Border.Effect>
+                    CornerRadius="6"
+                    Padding="6,4"
+                    UseLayoutRounding="True"
+                    SnapsToDevicePixels="True">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    
+                    <Border x:Name="ToolbarDragGrip"
+                            Background="Transparent"
+                            Cursor="SizeAll"
+                            Padding="4,4"
+                            Margin="0,0,2,0"
+                            ToolTip="按住拖拽移动工具栏位置"
+                            MouseLeftButtonDown="ToolbarDragGrip_MouseLeftButtonDown">
+                        <Viewbox Width="10" Height="14">
+                            <Canvas Width="10" Height="14">
+                                <Ellipse Canvas.Left="1" Canvas.Top="1" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="6" Canvas.Top="1" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="1" Canvas.Top="5.5" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="6" Canvas.Top="5.5" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="1" Canvas.Top="10" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="6" Canvas.Top="10" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+
                     <Button x:Name="BtnRect" Style="{StaticResource ToolBtnStyle}" ToolTip="矩形标注 (R)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M5,3 H19 A2,2 0 0 1 21,5 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z" />
@@ -534,7 +692,7 @@
                         </Canvas></Viewbox>
                     </Button>
                     
-                    <Button x:Name="BtnHighlighter" Style="{StaticResource ToolBtnStyle}" ToolTip="荧光笔" Click="ToolButton_Click">
+                    <Button x:Name="BtnHighlighter" Style="{StaticResource ToolBtnStyle}" ToolTip="荧光笔 (H)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9,11 L15,5 L19,9 L13,15 M5,19 L9,15 L11,17 L7,21 H4 Z" />
                         </Canvas></Viewbox>
@@ -546,7 +704,7 @@
                         </Canvas></Viewbox>
                     </Button>
                     
-                    <Button x:Name="BtnStep" Style="{StaticResource ToolBtnStyle}" ToolTip="序号标注" Click="ToolButton_Click">
+                    <Button x:Name="BtnStep" Style="{StaticResource ToolBtnStyle}" ToolTip="序号标注 (N)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
                             <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" />
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10.2,9.8 L12,8 V16 M10,16 H14" />
@@ -573,6 +731,15 @@
                         </StackPanel>
                     </Button>
 
+                    <Button x:Name="BtnSolid" Style="{StaticResource ToolBtnStyle}" ToolTip="纯色块遮盖（悬停自动识别，K）" Click="ToolButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
+                                <Rectangle Canvas.Left="4" Canvas.Top="4" Width="16" Height="16" RadiusX="2" RadiusY="2" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Canvas></Viewbox>
+                            <TextBlock Text="纯色块" Margin="5,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
                     <Rectangle Width="1" Height="18" Fill="#FFE2E8F0" Margin="5,0" />
 
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="撤销 (Ctrl+Z)" Click="UndoButton_Click">
@@ -596,7 +763,18 @@
                         </StackPanel>
                     </Button>
 
+                    <Button x:Name="BtnHistory" Style="{StaticResource ToolBtnStyle}" ToolTip="历史回溯与无损重编 (Ctrl+Shift+Z)" Click="HistoryButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12,8 V12 L15,14 M3.05,11 A9,9 0 1 1 5,18.3 M3,7 V11 H7" />
+                            </Canvas></Viewbox>
+                            <TextBlock Text="历史" Margin="4,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
                     <Rectangle Width="1" Height="18" Fill="#FFE2E8F0" Margin="5,0" />
+
+
 
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="调用 SnapFind 本体 OCR 识别文字" Foreground="#FF0078D4" Click="OcrButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -642,24 +820,27 @@
             <Border x:Name="PropertySubBar"
                     HorizontalAlignment="Left"
                     Margin="0,5,0,0"
+                    Visibility="Collapsed"
                     Background="{DynamicResource ThemeCardBg}"
                     BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="7"
+                    CornerRadius="6"
                     Padding="8,5"
-                    Visibility="Collapsed">
+                    UseLayoutRounding="True"
+                    SnapsToDevicePixels="True">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     
                     <StackPanel x:Name="VectorPropsPanel" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFF3B30" Tag="#FFFF3B30" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFF9500" Tag="#FFFF9500" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFFCC00" Tag="#FFFFCC00" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF34C759" Tag="#FF34C759" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF00C7BE" Tag="#FF00C7BE" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF0A84FF" Tag="#FF0A84FF" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFAF52DE" Tag="#FFAF52DE" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFFFFFF" Tag="#FFFFFFFF" Click="ColorSwatch_Click" />
-                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF111827" Tag="#FF111827" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFF3B30" CommandParameter="#FFFF3B30" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFF9500" CommandParameter="#FFFF9500" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFFCC00" CommandParameter="#FFFFCC00" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF34C759" CommandParameter="#FF34C759" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF00C7BE" CommandParameter="#FF00C7BE" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF0A84FF" CommandParameter="#FF0A84FF" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFAF52DE" CommandParameter="#FFAF52DE" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFFFFFFF" CommandParameter="#FFFFFFFF" Click="ColorSwatch_Click" />
+                        <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF111827" CommandParameter="#FF111827" Click="ColorSwatch_Click" />
+                        <Button x:Name="BtnCustomVectorColor" Style="{StaticResource CustomSwatchBtnStyle}" ToolTip="自定义标注色" Click="CustomVectorColor_Click" />
 
                         <TextBlock x:Name="StrokeSliderLabel" Text="粗细" Foreground="{DynamicResource ThemeTextSub}" FontSize="11.5" VerticalAlignment="Center" Margin="10,0,5,0" />
                         <Slider x:Name="StrokeSlider" Style="{StaticResource FluentSliderStyle}" Width="76" Minimum="1" Maximum="14" Value="3" VerticalAlignment="Center" ValueChanged="StrokeSlider_ValueChanged" />
@@ -668,8 +849,24 @@
                     </StackPanel>
 
                     <StackPanel x:Name="RedactionPropsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                        <TextBlock x:Name="RedactionStrengthLabel" Width="96" Text="强度: 12px" Foreground="{DynamicResource ThemeTextMain}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <Slider x:Name="RedactionStrengthSlider" Style="{StaticResource FluentSliderStyle}" Width="90" Minimum="4" Maximum="30" Value="12" VerticalAlignment="Center" ValueChanged="RedactionStrengthSlider_ValueChanged" />
+                        <StackPanel x:Name="RedactionStrengthGroup" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="RedactionStrengthLabel" Width="96" Text="强度: 12px" Foreground="{DynamicResource ThemeTextMain}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Slider x:Name="RedactionStrengthSlider" Style="{StaticResource FluentSliderStyle}" Width="90" Minimum="4" Maximum="30" Value="12" VerticalAlignment="Center" ValueChanged="RedactionStrengthSlider_ValueChanged" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="SolidColorGroup" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="遮盖色" Foreground="{DynamicResource ThemeTextSub}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF0F172A" CommandParameter="#FF0F172A" ToolTip="深墨黑" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF334155" CommandParameter="#FF334155" ToolTip="石墨灰" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFCBD5E1" CommandParameter="#FFCBD5E1" ToolTip="雾霾浅灰（白底清晰可辨）" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFD6D3D1" CommandParameter="#FFD6D3D1" ToolTip="暖石灰" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF0284C7" CommandParameter="#FF0284C7" ToolTip="科技蓝" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FF059669" CommandParameter="#FF059669" ToolTip="翡翠绿" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFD97706" CommandParameter="#FFD97706" ToolTip="琥珀橙" Click="SolidColorSwatch_Click" />
+                            <Button Style="{StaticResource SwatchBtnStyle}" Background="#FFDC2626" CommandParameter="#FFDC2626" ToolTip="警示红" Click="SolidColorSwatch_Click" />
+                            <Button x:Name="BtnCustomSolidColor" Style="{StaticResource CustomSwatchBtnStyle}" ToolTip="自定义遮盖色" Click="CustomSolidColor_Click" />
+                            <CheckBox x:Name="SolidLightBorderCheck" Style="{StaticResource FluentCheckBoxStyle}" Content="浅色微描边" IsChecked="True" Margin="8,0,0,0" VerticalAlignment="Center" Checked="SolidLightBorderCheck_Changed" Unchecked="SolidLightBorderCheck_Changed" />
+                        </StackPanel>
 
                         <Rectangle Width="1" Height="16" Fill="#FFCBD5E1" Margin="8,0" />
 
@@ -684,13 +881,13 @@
 
                         <Button x:Name="BtnRedactSensitive"
                                 Style="{StaticResource PrimaryActionBtnStyle}"
-                                Content="敏感一键打码"
+                                Content="自动打码"
                                 Margin="8,0,0,0"
                                 ToolTip="自动对选区内识别出的手机号、邮箱、身份证、IP、Token 等敏感信息打码"
                                 Click="RedactAllSensitive_Click" />
 
                         <TextBlock x:Name="SmartDetectStatusText"
-                                   Text="悬停识别 · 单击打码 · Tab切换粒度"
+                                   Visibility="Collapsed"
                                    Foreground="{DynamicResource ThemeTextSub}"
                                    FontSize="11"
                                    VerticalAlignment="Center"
@@ -699,5 +896,105 @@
                 </StackPanel>
             </Border>
         </StackPanel>
+                                        <Popup x:Name="ColorPickerPopup"
+               StaysOpen="False"
+               AllowsTransparency="True"
+               Placement="Bottom"
+               VerticalOffset="4"
+               PopupAnimation="Fade">
+            <Border Background="{DynamicResource ThemeCardBg}"
+                    BorderBrush="{DynamicResource ThemeBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="10"
+                    Width="226"
+                    Margin="4"
+                    UseLayoutRounding="True"
+                    SnapsToDevicePixels="True">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock x:Name="ColorPickerTitleText" Text="自定义颜色" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
+                        <Button Style="{StaticResource PopupCloseBtnStyle}" HorizontalAlignment="Right" Click="CloseColorPicker_Click" />
+                    </Grid>
+                    <Border CornerRadius="6" ClipToBounds="True" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" Height="110" Margin="0,0,0,8">
+                        <Canvas x:Name="ColorSvCanvas" Background="#FF0078D4" Cursor="Cross"
+                                MouseLeftButtonDown="ColorSvCanvas_MouseDown"
+                                MouseMove="ColorSvCanvas_MouseMove"
+                                MouseLeftButtonUp="ColorSvCanvas_MouseUp">
+                            <Rectangle Width="204" Height="110" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#FFFFFFFF" Offset="0" />
+                                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Rectangle Width="204" Height="110" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#FF000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Ellipse x:Name="ColorSvThumb" Width="12" Height="12" Stroke="White" StrokeThickness="2" IsHitTestVisible="False" Canvas.Left="150" Canvas.Top="24" />
+                        </Canvas>
+                    </Border>
+                    <Border CornerRadius="4" Height="10" Margin="0,0,0,8">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#FFFF0000" Offset="0.00" />
+                                <GradientStop Color="#FFFFFF00" Offset="0.17" />
+                                <GradientStop Color="#FF00FF00" Offset="0.33" />
+                                <GradientStop Color="#FF00FFFF" Offset="0.50" />
+                                <GradientStop Color="#FF0000FF" Offset="0.67" />
+                                <GradientStop Color="#FFFF00FF" Offset="0.83" />
+                                <GradientStop Color="#FFFF0000" Offset="1.00" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Slider x:Name="ColorHueSlider" Minimum="0" Maximum="360" Value="206"
+                                Background="Transparent" VerticalAlignment="Center"
+                                ValueChanged="ColorHueSlider_ValueChanged" />
+                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Ellipse x:Name="ColorPickerPreviewDot" Grid.Column="0" Width="22" Height="22" Fill="#FF0078D4" Stroke="#330F172A" StrokeThickness="1" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBox x:Name="ColorPickerHexBox" Grid.Column="1" Text="#0078D4" MaxLength="7"
+                                 FontFamily="Consolas, Microsoft YaHei UI" FontSize="12"
+                                 VerticalContentAlignment="Center" Padding="6,3"
+                                 BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                 TextChanged="ColorPickerHexBox_TextChanged" />
+                        <Button Grid.Column="2" Style="{StaticResource PrimaryActionBtnStyle}" Content="确定" Padding="10,4" Margin="8,0,0,0" Click="ConfirmColorPicker_Click" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Popup>
+
+    
+        <Border x:Name="HistoryPopup"
+                Width="312"
+                Background="{DynamicResource ThemeCardBg}"
+                BorderBrush="{DynamicResource ThemeBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="10"
+                UseLayoutRounding="True"
+                SnapsToDevicePixels="True"
+                Visibility="Collapsed">
+            <StackPanel>
+                <Grid Margin="2,0,2,8">
+                    <TextBlock x:Name="HistoryPopupTitleText" Text="最近截图（最多 8 条）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HistoryPopupHintText" Text="Ctrl+Shift+Z" FontSize="10.5" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextSub}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+                <Rectangle Height="1" Fill="{DynamicResource ThemeBorderBrush}" Margin="0,0,0,8" />
+                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="HistoryListPanel" />
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
     </Canvas>
 </Window>

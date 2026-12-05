@@ -18,13 +18,15 @@ public enum AnnotationTool
     Text,
     StepNumber,
     Mosaic,
-    GaussianBlur
+    GaussianBlur,
+    SolidBlock
 }
 
 public enum RedactionKind
 {
     Mosaic,
-    GaussianBlur
+    GaussianBlur,
+    SolidBlock
 }
 
 public class AnnotationItem
@@ -34,6 +36,7 @@ public class AnnotationItem
     public Color StrokeColor { get; set; } = Color.FromRgb(0xFF, 0x3B, 0x30);
     public double StrokeThickness { get; set; } = 3.0;
     public bool IsFilled { get; set; }
+    public bool DrawLightBorder { get; set; } = true;
 
     public Point StartPoint { get; set; }
 
@@ -90,19 +93,24 @@ public static class ImageRedactionEngine
             {
                 ApplyRedactionItem(buffer, w, h, x, y, item, RedactionKind.GaussianBlur);
             }
+            else if (item.Tool == AnnotationTool.SolidBlock)
+            {
+                ApplyRedactionItem(buffer, w, h, x, y, item, RedactionKind.SolidBlock);
+            }
         }
 
         var redactedBase = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, buffer, stride);
         redactedBase.Freeze();
 
         var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
         using (var dc = visual.RenderOpen())
         {
             dc.DrawImage(redactedBase, new Rect(0, 0, w, h));
 
             foreach (var item in annotations)
             {
-                if (item.Tool is AnnotationTool.Mosaic or AnnotationTool.GaussianBlur or AnnotationTool.None)
+                if (item.Tool is AnnotationTool.Mosaic or AnnotationTool.GaussianBlur or AnnotationTool.SolidBlock or AnnotationTool.None)
                     continue;
 
                 DrawVectorAnnotation(dc, item, x, y);
@@ -136,6 +144,8 @@ public static class ImageRedactionEngine
                 ApplyRedactionItem(buffer, w, h, x, y, item, RedactionKind.Mosaic);
             else if (item.Tool == AnnotationTool.GaussianBlur)
                 ApplyRedactionItem(buffer, w, h, x, y, item, RedactionKind.GaussianBlur);
+            else if (item.Tool == AnnotationTool.SolidBlock)
+                ApplyRedactionItem(buffer, w, h, x, y, item, RedactionKind.SolidBlock);
         }
 
         var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, buffer, stride);
@@ -162,8 +172,58 @@ public static class ImageRedactionEngine
 
         if (kind == RedactionKind.Mosaic)
             ApplyMosaicRect(buffer, width, height, rx, ry, rw, rh, Math.Clamp(item.RedactionStrength, 4, 48));
-        else
+        else if (kind == RedactionKind.GaussianBlur)
             ApplyGaussianBlurRect(buffer, width, height, rx, ry, rw, rh, Math.Clamp(item.RedactionStrength, 2, 30));
+        else
+            ApplySolidBlockRect(buffer, width, height, rx, ry, rw, rh, item.StrokeColor, item.DrawLightBorder);
+    }
+
+    public static void ApplySolidBlockRect(
+        byte[] bgra,
+        int imgW,
+        int imgH,
+        int rectX,
+        int rectY,
+        int rectW,
+        int rectH,
+        Color fillColor,
+        bool drawLightBorder = true)
+    {
+        int x0 = Math.Clamp(rectX, 0, imgW);
+        int y0 = Math.Clamp(rectY, 0, imgH);
+        int x1 = Math.Clamp(rectX + rectW, 0, imgW);
+        int y1 = Math.Clamp(rectY + rectH, 0, imgH);
+        if (x1 <= x0 || y1 <= y0) return;
+
+        double lum = (0.299 * fillColor.R + 0.587 * fillColor.G + 0.114 * fillColor.B) / 255.0;
+        bool needBorder = drawLightBorder && lum > 0.72 && (x1 - x0) >= 6 && (y1 - y0) >= 6;
+        byte brR = (byte)Math.Max(0, fillColor.R - 48);
+        byte brG = (byte)Math.Max(0, fillColor.G - 48);
+        byte brB = (byte)Math.Max(0, fillColor.B - 48);
+
+        int stride = imgW * 4;
+        for (int y = y0; y < y1; y++)
+        {
+            int row = y * stride;
+            bool isEdgeY = needBorder && (y == y0 || y == y1 - 1);
+            for (int x = x0; x < x1; x++)
+            {
+                int idx = row + x * 4;
+                if (isEdgeY || (needBorder && (x == x0 || x == x1 - 1)))
+                {
+                    bgra[idx] = brB;
+                    bgra[idx + 1] = brG;
+                    bgra[idx + 2] = brR;
+                }
+                else
+                {
+                    bgra[idx] = fillColor.B;
+                    bgra[idx + 1] = fillColor.G;
+                    bgra[idx + 2] = fillColor.R;
+                }
+                bgra[idx + 3] = 255;
+            }
+        }
     }
 
     public static void ApplyMosaicRect(
