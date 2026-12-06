@@ -2,7 +2,7 @@
 
 离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码（马赛克 / 高斯模糊）及本体 OCR 联动。
 
-- 版本：`1.0.1`（`apiVersion: 2`）
+- 版本：`1.2.0`（`apiVersion: 2`）
 - 权限：`hotkey` / `clipboard` / `config` / `screenshot` / `capture` / `ocr` / `ui`
 - 默认快捷键：`Ctrl + Shift + A`（可在插件设置中修改）
 
@@ -21,4 +21,4 @@
 pwsh -NoProfile -File .\scripts\Build-Plugin.ps1 -ProjectDir .\SnapFind.Plugin.SnapStudio
 ```
 
-在 SnapFind「扩展插件 → 导入扩展插件」中选择生成的 `SnapFind.Plugin.SnapStudio\releases\SnapFind.Plugin.SnapStudio_v1.0.1.zip` 即可。
+在 SnapFind「扩展插件 → 导入扩展插件」中选择生成的 `SnapFind.Plugin.SnapStudio\releases\SnapFind.Plugin.SnapStudio_v1.2.0.zip` 即可。

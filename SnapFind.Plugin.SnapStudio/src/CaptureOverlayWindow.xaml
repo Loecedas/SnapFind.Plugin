@@ -18,6 +18,14 @@
         PreviewKeyUp="Window_KeyUp">
 
     <Window.Resources>
+        <CornerRadius x:Key="ChromeTipRadius">4</CornerRadius>
+        <Thickness x:Key="ChromeTipBorder">1</Thickness>
+        <Thickness x:Key="ChromeTipPadding">10,5,10,6</Thickness>
+        <Thickness x:Key="ChromeToolPad">8,0,8,0</Thickness>
+        <Thickness x:Key="ChromeActionPad">10,0,10,0</Thickness>
+        <Thickness x:Key="ChromeOutlinePad">10,0,10,0</Thickness>
+        <Thickness x:Key="ChromeKeycapPad">6,0,6,1</Thickness>
+
         <Style TargetType="ToolTip">
             <Setter Property="HasDropShadow" Value="False" />
             <Setter Property="Background" Value="{DynamicResource ThemeCardBg}" />
@@ -36,12 +44,13 @@
                     <ControlTemplate TargetType="ToolTip">
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}"
+                                BorderThickness="{DynamicResource ChromeTipBorder}"
+                                CornerRadius="{DynamicResource ChromeTipRadius}"
+                                Padding="{DynamicResource ChromeTipPadding}"
+                                ClipToBounds="True"
                                 SnapsToDevicePixels="True"
                                 UseLayoutRounding="True">
-                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,1" />
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
@@ -74,7 +83,7 @@
                                                 Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                 BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                 BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                CornerRadius="6">
+                                                CornerRadius="4">
                                             <Grid>
                                                 <Path x:Name="Arrow"
                                                       Data="M0,0 L4,4 L8,0"
@@ -129,7 +138,7 @@
                 <Setter.Value>
                     <Style TargetType="ComboBoxItem">
                         <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
-                        <Setter Property="Padding" Value="10,5" />
+                        <Setter Property="Padding" Value="{DynamicResource ChromeActionPad}" />
                         <Setter Property="HorizontalContentAlignment" Value="Center" />
                         <Setter Property="VerticalContentAlignment" Value="Center" />
                         <Setter Property="Cursor" Value="Hand" />
@@ -160,8 +169,10 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="{DynamicResource ChromeToolPad}" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Margin" Value="1,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
@@ -172,7 +183,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="6"
+                                CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                         </Border>
@@ -194,8 +205,10 @@
             <Setter Property="Background" Value="#FF0078D4" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
@@ -204,7 +217,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -225,7 +238,7 @@
             <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Padding" Value="{DynamicResource ChromeOutlinePad}" />
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
@@ -259,8 +272,10 @@
             <Setter Property="Background" Value="#FF059669" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
@@ -269,7 +284,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -287,11 +302,11 @@
 
         <Style x:Key="KeycapStyle" TargetType="Border">
             <Setter Property="Height" Value="20" />
-            <Setter Property="Padding" Value="6,0" />
-            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="{DynamicResource ChromeKeycapPad}" />
+            <Setter Property="CornerRadius" Value="4" />
             <Setter Property="Background" Value="{DynamicResource ThemeSurfaceBg}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1,1,1,2" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,0,5,0" />
         </Style>
@@ -525,8 +540,8 @@
                 Background="#EB0F172A"
                 BorderBrush="#FF334155"
                 BorderThickness="1"
-                CornerRadius="4"
-                Padding="7,2"
+                CornerRadius="6"
+                Padding="8,4"
                 UseLayoutRounding="True"
                 SnapsToDevicePixels="True"
                 Visibility="Collapsed"
@@ -535,6 +550,9 @@
                        Foreground="#FFF8FAFC"
                        FontSize="11"
                        FontFamily="Microsoft YaHei UI, Segoe UI"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
                        TextWrapping="NoWrap"
                        Text="" />
         </Border>
@@ -567,27 +585,41 @@
                    IsHitTestVisible="False" />
 
         <Rectangle x:Name="TextSelectionBox"
-                   Stroke="#FF38BDF8"
-                   StrokeThickness="1.5"
-                   StrokeDashArray="4 2"
-                   Fill="#1438BDF8"
-                   RadiusX="3"
-                   RadiusY="3"
+                   Stroke="#FF0078D4"
+                   StrokeThickness="1.2"
+                   StrokeDashArray="4 3"
+                   Fill="#0A0078D4"
+                   RadiusX="2"
+                   RadiusY="2"
                    Visibility="Collapsed"
                    IsHitTestVisible="False" />
+
+        <Canvas x:Name="AnnotationHandlesLayer" Visibility="Collapsed" IsHitTestVisible="False">
+            <Rectangle x:Name="AnnHandleTL" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleT"  Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleTR" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleR"  Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleBR" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleB"  Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleBL" Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+            <Rectangle x:Name="AnnHandleL"  Width="8" Height="8" RadiusX="2" RadiusY="2" Fill="White" Stroke="#FF0078D4" StrokeThickness="1.5" />
+        </Canvas>
 
         <Border x:Name="SmartHoverBadge"
                 Background="{DynamicResource ThemeCardBg}"
                 BorderBrush="#FF38BDF8"
                 BorderThickness="1"
-                CornerRadius="4"
-                Padding="7,2"
+                CornerRadius="6"
+                Padding="8,4"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
             <TextBlock x:Name="SmartHoverBadgeText"
                        Foreground="#FF0F172A"
                        FontSize="11"
                        FontFamily="Microsoft YaHei UI, Segoe UI"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       TextAlignment="Center"
                        Text="智能识别" />
         </Border>
 
@@ -605,16 +637,18 @@
         </Border>
 
         <TextBox x:Name="InlineTextBox"
-                 MinWidth="120"
-                 Padding="5,3"
+                 MinWidth="36"
+                 Padding="6,3"
                  FontFamily="Microsoft YaHei UI, Segoe UI"
                  FontSize="18"
-                 FontWeight="SemiBold"
-                 Background="{DynamicResource ThemeCardBg}"
+                 FontWeight="Bold"
+                 Background="Transparent"
                  Foreground="#FFFF3B30"
-                 BorderBrush="#FF38BDF8"
+                 CaretBrush="#FF0078D4"
+                 BorderBrush="#FF0078D4"
                  BorderThickness="1.5"
-                 AcceptsReturn="False"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
                  Visibility="Collapsed"
                  KeyDown="InlineTextBox_KeyDown"
                  LostFocus="InlineTextBox_LostFocus" />
@@ -634,42 +668,42 @@
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="左键拖拽" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="框选区域" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="框选区域" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="单击" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="捕获高亮窗口" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="捕获高亮窗口" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="Tab" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="窗口列表" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="窗口列表" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="Alt" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="放大镜" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="放大镜" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="C" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="取色" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="取色" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="Shift" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="切换格式" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="切换格式" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="Ctrl+Shift+Z" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="恢复上次" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <TextBlock Text="恢复上次" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,10,1" />
 
                 <Border Style="{StaticResource KeycapStyle}">
                     <TextBlock Text="Esc" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas, Segoe UI" Foreground="{DynamicResource ThemeTextMain}" VerticalAlignment="Center" />
                 </Border>
-                <TextBlock Text="退出" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" />
+                <TextBlock Text="退出" FontSize="11.5" Foreground="{DynamicResource ThemeTextSub}" VerticalAlignment="Center" Margin="0,0,0,1" />
             </StackPanel>
         </Border>
 
@@ -753,7 +787,7 @@
                     Background="{DynamicResource ThemeCardBg}"
                     BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="1"
-                    CornerRadius="6"
+                    CornerRadius="4"
                     Padding="6,4"
                     UseLayoutRounding="True"
                     SnapsToDevicePixels="True">
@@ -761,18 +795,20 @@
                     <Border x:Name="ToolbarDragGrip"
                             Background="Transparent"
                             Cursor="SizeAll"
-                            Padding="4,4"
+                            Height="28"
+                            Padding="4,0"
                             Margin="0,0,2,0"
+                            VerticalAlignment="Center"
                             ToolTip="按住拖拽移动工具栏位置"
                             MouseLeftButtonDown="ToolbarDragGrip_MouseLeftButtonDown">
-                        <Viewbox Width="10" Height="14">
-                            <Canvas Width="10" Height="14">
-                                <Ellipse Canvas.Left="1" Canvas.Top="1" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
-                                <Ellipse Canvas.Left="6" Canvas.Top="1" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
-                                <Ellipse Canvas.Left="1" Canvas.Top="5.5" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
-                                <Ellipse Canvas.Left="6" Canvas.Top="5.5" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
-                                <Ellipse Canvas.Left="1" Canvas.Top="10" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
-                                <Ellipse Canvas.Left="6" Canvas.Top="10" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                        <Viewbox Width="10" Height="16" VerticalAlignment="Center">
+                            <Canvas Width="10" Height="16">
+                                <Ellipse Canvas.Left="1" Canvas.Top="2" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="6.5" Canvas.Top="2" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="1" Canvas.Top="6.75" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="6.5" Canvas.Top="6.75" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="1" Canvas.Top="11.5" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
+                                <Ellipse Canvas.Left="6.5" Canvas.Top="11.5" Width="2.5" Height="2.5" Fill="{DynamicResource ThemeTextSub}" />
                             </Canvas>
                         </Viewbox>
                     </Border>
@@ -781,13 +817,14 @@
                     <Border x:Name="RecTimerBadge"
                             Visibility="Collapsed"
                             Background="#1AEF4444"
-                            CornerRadius="6"
-                            Padding="8,4"
+                            CornerRadius="4"
+                            Height="28"
+                            Padding="8,0"
                             Margin="2,0,6,0"
                             VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Ellipse x:Name="RecPulseDot" Width="8" Height="8" Fill="#FFEF4444" VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <TextBlock x:Name="RecTimerText" Text="00:00" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFDC2626" VerticalAlignment="Center" />
+                            <TextBlock x:Name="RecTimerText" Text="00:00" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFDC2626" VerticalAlignment="Center" Margin="0,0,0,1" />
                         </StackPanel>
                     </Border>
 
@@ -795,45 +832,51 @@
 
                     <Button x:Name="BtnRect" Style="{StaticResource ToolBtnStyle}" ToolTip="矩形标注 (R)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M5,3 H19 A2,2 0 0 1 21,5 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M5,3 H19 A2,2 0 0 1 21,5 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button x:Name="BtnEllipse" Style="{StaticResource ToolBtnStyle}" ToolTip="椭圆标注 (O)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M2,12 A10,10 0 1 1 22,12 A10,10 0 1 1 2,12 Z" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button x:Name="BtnArrow" Style="{StaticResource ToolBtnStyle}" ToolTip="箭头标注 (A)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7,17 L17,7 M7,7 H17 V17" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 7h10v10" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 17 17 7" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button x:Name="BtnPen" Style="{StaticResource ToolBtnStyle}" ToolTip="自由画笔 (P)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M17,3 A2.83,2.83 0 1 1 21,7 L7.5,20.5 L2,22 L3.5,16.5 Z" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="m15 5 4 4" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button x:Name="BtnHighlighter" Style="{StaticResource ToolBtnStyle}" ToolTip="荧光笔 (H)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9,11 L15,5 L19,9 L13,15 M5,19 L9,15 L11,17 L7,21 H4 Z" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="m9 11-6 6v3h9l3-3" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button x:Name="BtnText" Style="{StaticResource ToolBtnStyle}" ToolTip="文字标注 (T)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M4,7 V4 H20 V7 M9,20 H15 M12,4 V20" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12 4v16" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9 20h6" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button x:Name="BtnStep" Style="{StaticResource ToolBtnStyle}" ToolTip="序号标注 (N)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" />
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10.2,9.8 L12,8 V16 M10,16 H14" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M2,12 A10,10 0 1 1 22,12 A10,10 0 1 1 2,12 Z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10.4,9.6 L12.6,8 V16" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M10,16 H15.2" />
+                            </Canvas></Viewbox>
                     </Button>
 
                     <Rectangle Width="1" Height="18" Fill="#FFE2E8F0" Margin="5,0" />
@@ -841,18 +884,18 @@
                     <Button x:Name="BtnMosaic" Style="{StaticResource ToolBtnStyle}" ToolTip="块状马赛克（悬停自动识别，M）" Click="ToolButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="马赛克" Margin="5,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="马赛克" Margin="5,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     
                     <Button x:Name="BtnGaussian" Style="{StaticResource ToolBtnStyle}" ToolTip="高斯模糊打码（悬停自动识别，B）" Click="ToolButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12,2.69 L17.66,8.35 A8,8 0 1 1 6.34,8.35 Z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="高斯模糊" Margin="5,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="高斯模糊" Margin="5,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -861,7 +904,7 @@
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
                                 <Rectangle Canvas.Left="4" Canvas.Top="4" Width="16" Height="16" RadiusX="2" RadiusY="2" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="纯色块" Margin="5,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="纯色块" Margin="5,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -869,31 +912,36 @@
 
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="撤销 (Ctrl+Z)" Click="UndoButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9,14 L4,9 L9,4 M20,20 V13 A4,4 0 0 0 16,9 H4" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9 14 4 9l5-5" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="重做 (Ctrl+Y)" Click="RedoButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M15,14 L20,9 L15,4 M4,20 V13 A4,4 0 0 1 8,9 H20" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="m15 14 5-5-5-5" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="一键还原到原图（可撤销）" Click="RevertButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3,12 A9,9 0 1 0 6,5.3 L3,8 M3,3 V8 H8" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3 3v5h5" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="还原" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="还原" Margin="4,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <Button x:Name="BtnHistory" Style="{StaticResource ToolBtnStyle}" ToolTip="历史回溯与无损重编 (Ctrl+Shift+Z)" Click="HistoryButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12,8 V12 L15,14 M3.05,11 A9,9 0 1 1 5,18.3 M3,7 V11 H7" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3 3v5h5" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12 7v5l4 2" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="历史" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="历史" Margin="4,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -904,9 +952,9 @@
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="拼图工坊（多图模板拼接）" Click="CollageButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M4,4 H11 V20 H4 Z M13,4 H20 V11 H13 Z M13,13 H20 V20 H13 Z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M4,3 H10 A1,1 0 0 1 11,4 V20 A1,1 0 0 1 10,21 H4 A1,1 0 0 1 3,20 V4 A1,1 0 0 1 4,3 Z M15,3 H20 A1,1 0 0 1 21,4 V10 A1,1 0 0 1 20,11 H15 A1,1 0 0 1 14,10 V4 A1,1 0 0 1 15,3 Z M15,14 H20 A1,1 0 0 1 21,15 V20 A1,1 0 0 1 20,21 H15 A1,1 0 0 1 14,20 V15 A1,1 0 0 1 15,14 Z" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="拼图" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="拼图" Margin="4,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     </StackPanel>
@@ -920,31 +968,31 @@
                             <Viewbox x:Name="RecIconActive" Width="16" Height="16" Visibility="Collapsed"><Canvas Width="24" Height="24">
                                 <Rectangle Canvas.Left="4" Canvas.Top="4" Width="16" Height="16" RadiusX="4" RadiusY="4" Fill="#FFDC2626" />
                             </Canvas></Viewbox>
-                            <TextBlock x:Name="RecBtnText" Text="录屏" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="RecBtnText" Text="录屏" Margin="4,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
                     <!-- 录屏态后置操作区（格式/画质/停止录制/暂停并保存/取消） -->
                     <StackPanel x:Name="RecActionsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
                         <Rectangle Width="1" Height="18" Fill="{DynamicResource ThemeBorderBrush}" Margin="5,0" />
-                        <ComboBox x:Name="RecFormatCombo" Style="{StaticResource FluentComboBoxStyle}" Width="74" Height="28" VerticalAlignment="Center" Margin="2,0,4,0" ToolTip="选择保存格式">
+                        <ComboBox x:Name="RecFormatCombo" Style="{StaticResource FluentComboBoxStyle}" Width="74" Height="28" Padding="6,0,20,1" VerticalAlignment="Center" Margin="2,0,4,0" ToolTip="选择保存格式">
                             <ComboBoxItem Content="MP4" Tag="mp4" />
                             <ComboBoxItem Content="MP3" Tag="mp3" />
                             <ComboBoxItem Content="GIF" Tag="gif" />
                         </ComboBox>
-                        <ComboBox x:Name="RecQualityCombo" Style="{StaticResource FluentComboBoxStyle}" Width="84" Height="28" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="选择录屏画质">
+                        <ComboBox x:Name="RecQualityCombo" Style="{StaticResource FluentComboBoxStyle}" Width="84" Height="28" Padding="6,0,20,1" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="选择录屏画质">
                             <ComboBoxItem Content="高画质" Tag="high" />
                             <ComboBoxItem Content="标准" Tag="medium" />
                             <ComboBoxItem Content="流畅" Tag="low" />
                         </ComboBox>
                         <Button x:Name="BtnRecPause" Style="{StaticResource ToolBtnStyle}" HorizontalContentAlignment="Center" ToolTip="暂停 / 继续录制 (Space)" Click="RecPauseButton_Click">
-                            <TextBlock x:Name="RecPauseText" Text="停止录制" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock x:Name="RecPauseText" Text="停止录制" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="0,0,0,1" />
                         </Button>
                         <Button x:Name="BtnRecStopSave" Style="{StaticResource SuccessActionBtnStyle}" Margin="4,0,0,0" HorizontalContentAlignment="Center" ToolTip="暂停并选择保存位置 (Enter)" Click="RecStopSaveButton_Click">
-                            <TextBlock Text="暂停并保存" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock Text="暂停并保存" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="0,0,0,1" />
                         </Button>
                         <Button Style="{StaticResource ToolBtnStyle}" Margin="4,0,0,0" HorizontalContentAlignment="Center" ToolTip="取消录制 (Esc)" Foreground="#FFDC2626" Click="RecCancelButton_Click">
-                            <TextBlock Text="取消" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock Text="取消" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="0,0,0,1" />
                         </Button>
                     </StackPanel>
 
@@ -954,39 +1002,49 @@
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="调用 SnapFind 本体 OCR 识别文字" Foreground="#FF0078D4" Click="OcrButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="#FF0078D4" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3,7 V5 A2,2 0 0 1 5,3 H7 M17,3 H19 A2,2 0 0 1 21,5 V7 M21,17 V19 A2,2 0 0 1 19,21 H17 M7,21 H5 A2,2 0 0 1 3,19 V17 M7,8 H17 M7,12 H15 M7,16 H11" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M3 7V5a2 2 0 0 1 2-2h2" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M17 3h2a2 2 0 0 1 2 2v2" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M21 17v2a2 2 0 0 1-2 2h-2" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 21H5a2 2 0 0 1-2-2v-2" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 8h8" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 12h10" />
+                                <Path Stroke="#FF0078D4" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 16h6" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="OCR 识别" Margin="4,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="OCR 识别" Margin="4,0,0,1" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="1:1 原尺寸钉住到桌面 (Ctrl+T)" Click="PinButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12,17 V22 M9,10.76 A2,2 0 0 1 7.89,12.55 L6.11,13.45 A2,2 0 0 0 5,15.24 V16 H19 V15.24 A2,2 0 0 0 17.89,13.45 L16.11,12.55 A2,2 0 0 1 15,10.76 V7 H16 V4 H8 V7 H9 Z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M12 17v5" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="钉住" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock Text="钉住" Margin="4,0,0,1" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="保存图片，支持选择画质与格式 (Ctrl+S)" Click="SaveButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M15.2,3 A2,2 0 0 1 16.6,3.6 L20.4,7.4 A2,2 0 0 1 21,8.8 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z M17,21 V13 H7 V21 M7,3 V8 H15" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M7 3v4a1 1 0 0 0 1 1h7" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="取消 (Esc)" Foreground="#FFDC2626" Click="CancelButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                            <Path Stroke="#FFDC2626" StrokeThickness="1.85" StrokeStartLineCap="Round" Data="M18,6 L6,18 M6,6 L18,18" />
-                        </Canvas></Viewbox>
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M18 6 6 18" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="m6 6 12 12" />
+                            </Canvas></Viewbox>
                     </Button>
                     
                     <Button Style="{StaticResource SuccessActionBtnStyle}" ToolTip="复制到剪贴板 (Ctrl+C / Enter)" Margin="4,0,0,0" Click="CompleteButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
-                                <Path Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M20,6 L9,17 L4,12" />
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M20 6 9 17l-5-5" />
                             </Canvas></Viewbox>
-                            <TextBlock Text="完成" Margin="4,0,0,0" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="完成" Margin="4,0,0,1" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     </StackPanel>
@@ -1021,7 +1079,8 @@
                         <TextBlock x:Name="StrokeSliderLabel" Text="粗细" Foreground="{DynamicResource ThemeTextSub}" FontSize="11.5" VerticalAlignment="Center" Margin="10,0,5,0" />
                         <Slider x:Name="StrokeSlider" Style="{StaticResource FluentSliderStyle}" Width="76" Minimum="1" Maximum="14" Value="3" VerticalAlignment="Center" ValueChanged="StrokeSlider_ValueChanged" />
 
-                        <CheckBox x:Name="FillShapeCheck" Style="{StaticResource FluentCheckBoxStyle}" Content="实心填充" Foreground="{DynamicResource ThemeTextMain}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <CheckBox x:Name="FillShapeCheck" Style="{StaticResource FluentCheckBoxStyle}" Content="实心填充" Foreground="{DynamicResource ThemeTextMain}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Checked="FillShapeCheck_Changed" Unchecked="FillShapeCheck_Changed" />
+                        <CheckBox x:Name="TextBgCheck" Style="{StaticResource FluentCheckBoxStyle}" Content="胶囊底" Foreground="{DynamicResource ThemeTextMain}" FontSize="11.5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Checked="TextBgCheck_Changed" Unchecked="TextBgCheck_Changed" />
                     </StackPanel>
 
                     <StackPanel x:Name="RedactionPropsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
@@ -1156,7 +1215,7 @@
                 Background="{DynamicResource ThemeCardBg}"
                 BorderBrush="{DynamicResource ThemeBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8"
+                CornerRadius="4"
                 Padding="10"
                 UseLayoutRounding="True"
                 SnapsToDevicePixels="True"

@@ -48,6 +48,10 @@ public class AnnotationItem
 
     public double FontSize { get; set; } = 18.0;
 
+    public double TextBoxWidth { get; set; }
+
+    public bool TextHasBackground { get; set; }
+
     public int StepIndex { get; set; } = 1;
 
     public int RedactionStrength { get; set; } = 12;
@@ -411,20 +415,37 @@ public static class ImageRedactionEngine
         FontWeights.Bold,
         FontStretches.Normal);
 
-    public static Rect MeasureTextAnnotationBounds(AnnotationItem item)
+    private static FormattedText CreateTextFormattedText(AnnotationItem item, Brush brush)
     {
-        if (item.Tool != AnnotationTool.Text || string.IsNullOrWhiteSpace(item.Text))
-            return Rect.Empty;
-
         var ft = new FormattedText(
             item.Text,
             CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
             AnnotationTextTypeface,
             item.FontSize,
-            Brushes.Black,
+            brush,
             1.0);
-        return new Rect(item.StartPoint.X, item.StartPoint.Y, Math.Max(20, ft.Width), Math.Max(20, ft.Height));
+        if (item.TextBoxWidth > 0)
+        {
+            ft.MaxTextWidth = item.TextBoxWidth;
+        }
+        return ft;
+    }
+
+    public static Rect MeasureTextAnnotationBounds(AnnotationItem item)
+    {
+        if (item.Tool != AnnotationTool.Text || string.IsNullOrWhiteSpace(item.Text))
+            return Rect.Empty;
+
+        var ft = CreateTextFormattedText(item, Brushes.Black);
+        double contentW = item.TextBoxWidth > 0 ? Math.Max(item.TextBoxWidth, ft.Width) : ft.Width;
+        double padX = item.TextHasBackground ? 10.0 : 0.0;
+        double padY = item.TextHasBackground ? 5.0 : 0.0;
+        return new Rect(
+            item.StartPoint.X,
+            item.StartPoint.Y,
+            Math.Max(20, contentW + padX * 2),
+            Math.Max(20, ft.Height + padY * 2));
     }
 
     public static void DrawVectorAnnotation(DrawingContext dc, AnnotationItem item, double offsetX, double offsetY)
@@ -499,15 +520,22 @@ public static class ImageRedactionEngine
             case AnnotationTool.Text:
             {
                 if (string.IsNullOrWhiteSpace(item.Text)) break;
-                var ft = new FormattedText(
-                    item.Text,
-                    CultureInfo.CurrentUICulture,
-                    FlowDirection.LeftToRight,
-                    AnnotationTextTypeface,
-                    item.FontSize,
-                    strokeBrush,
-                    1.0);
-                dc.DrawText(ft, new Point(item.StartPoint.X - offsetX, item.StartPoint.Y - offsetY));
+                var ft = CreateTextFormattedText(item, strokeBrush);
+                double padX = item.TextHasBackground ? 10.0 : 0.0;
+                double padY = item.TextHasBackground ? 5.0 : 0.0;
+                if (item.TextHasBackground)
+                {
+                    double contentW = item.TextBoxWidth > 0 ? Math.Max(item.TextBoxWidth, ft.Width) : ft.Width;
+                    var bgRect = new Rect(
+                        item.StartPoint.X - offsetX,
+                        item.StartPoint.Y - offsetY,
+                        Math.Max(20, contentW + padX * 2),
+                        Math.Max(20, ft.Height + padY * 2));
+                    var bgBrush = new SolidColorBrush(Color.FromArgb(196, 15, 23, 42));
+                    bgBrush.Freeze();
+                    dc.DrawRoundedRectangle(bgBrush, null, bgRect, 6, 6);
+                }
+                dc.DrawText(ft, new Point(item.StartPoint.X - offsetX + padX, item.StartPoint.Y - offsetY + padY));
                 break;
             }
             case AnnotationTool.StepNumber:

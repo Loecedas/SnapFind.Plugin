@@ -12,6 +12,7 @@ internal sealed record CollageSlotTransform(double OffsetX = 0.0, double OffsetY
 
 internal sealed record CollageTemplate(
     string Id,
+    string Category,
     string NameZh,
     string NameEn,
     IReadOnlyList<CollageSlot> Slots)
@@ -23,10 +24,9 @@ internal static class CollageTemplateCatalog
 {
     public static IReadOnlyList<CollageTemplate> All { get; } = new[]
     {
+        // 2 图
         new CollageTemplate(
-            "split-2-equal",
-            "左右均分",
-            "2 Columns",
+            "split-2-equal", "2", "左右均分", "2 Columns",
             new[]
             {
                 new CollageSlot(0.0, 0.0, 0.5, 1.0),
@@ -34,20 +34,7 @@ internal static class CollageTemplateCatalog
             }),
 
         new CollageTemplate(
-            "left-1-right-2",
-            "左1右2",
-            "1 Left + 2 Right",
-            new[]
-            {
-                new CollageSlot(0.0, 0.0, 0.5, 1.0),
-                new CollageSlot(0.5, 0.0, 0.5, 0.5),
-                new CollageSlot(0.5, 0.5, 0.5, 0.5)
-            }),
-
-        new CollageTemplate(
-            "top-bottom-equal",
-            "上下均分",
-            "2 Rows",
+            "top-bottom-equal", "2", "上下均分", "2 Rows",
             new[]
             {
                 new CollageSlot(0.0, 0.0, 1.0, 0.5),
@@ -55,30 +42,26 @@ internal static class CollageTemplateCatalog
             }),
 
         new CollageTemplate(
-            "left-wide-right-narrow",
-            "左宽右窄",
-            "Wide + Narrow",
+            "left-wide-right-narrow", "2", "左宽右窄", "Wide + Narrow",
             new[]
             {
                 new CollageSlot(0.0, 0.0, 0.6667, 1.0),
                 new CollageSlot(0.6667, 0.0, 0.3333, 1.0)
             }),
 
+        // 3 图
         new CollageTemplate(
-            "left-wide-right-2",
-            "主副1+2",
-            "Wide + 2 Right",
+            "left-1-right-2", "3", "左1右2", "1 Left + 2 Right",
             new[]
             {
-                new CollageSlot(0.0, 0.0, 0.6, 1.0),
-                new CollageSlot(0.6, 0.0, 0.4, 0.5),
-                new CollageSlot(0.6, 0.5, 0.4, 0.5)
+                new CollageSlot(0.0, 0.0, 0.5, 1.0),
+                new CollageSlot(0.5, 0.0, 0.5, 0.5),
+                new CollageSlot(0.5, 0.5, 0.5, 0.5)
             }),
 
+        // 4 图
         new CollageTemplate(
-            "grid-2x2",
-            "四宫格",
-            "2x2 Grid",
+            "grid-2x2", "4", "四宫格", "2x2 Grid",
             new[]
             {
                 new CollageSlot(0.0, 0.0, 0.5, 0.5),
@@ -87,26 +70,43 @@ internal static class CollageTemplateCatalog
                 new CollageSlot(0.5, 0.5, 0.5, 0.5)
             }),
 
+        // 6 ~ 9 图
         new CollageTemplate(
-            "cols-3-equal",
-            "三列均分",
-            "3 Columns",
+            "grid-3x2", "6+", "六宫格", "3x2 Grid",
             new[]
             {
-                new CollageSlot(0.0, 0.0, 1.0 / 3.0, 1.0),
-                new CollageSlot(1.0 / 3.0, 0.0, 1.0 / 3.0, 1.0),
-                new CollageSlot(2.0 / 3.0, 0.0, 1.0 / 3.0, 1.0)
+                new CollageSlot(0.0, 0.0, 1.0 / 3.0, 0.5),
+                new CollageSlot(1.0 / 3.0, 0.0, 1.0 / 3.0, 0.5),
+                new CollageSlot(2.0 / 3.0, 0.0, 1.0 / 3.0, 0.5),
+                new CollageSlot(0.0, 0.5, 1.0 / 3.0, 0.5),
+                new CollageSlot(1.0 / 3.0, 0.5, 1.0 / 3.0, 0.5),
+                new CollageSlot(2.0 / 3.0, 0.5, 1.0 / 3.0, 0.5)
             }),
 
         new CollageTemplate(
-            "cols-1-2-1",
-            "三栏聚焦",
-            "1:2:1 Focus",
+            "grid-3x3", "6+", "九宫格", "3x3 Grid",
             new[]
             {
-                new CollageSlot(0.0, 0.0, 0.25, 1.0),
-                new CollageSlot(0.25, 0.0, 0.5, 1.0),
-                new CollageSlot(0.75, 0.0, 0.25, 1.0)
+                new CollageSlot(0.0, 0.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(1.0 / 3.0, 0.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(2.0 / 3.0, 0.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(0.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(2.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(0.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(1.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0),
+                new CollageSlot(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0)
+            }),
+
+        // 长图拼接
+        new CollageTemplate(
+            "long-vertical-4", "long", "纵向长图", "Vertical Strip",
+            new[]
+            {
+                new CollageSlot(0.0, 0.0, 1.0, 0.25),
+                new CollageSlot(0.0, 0.25, 1.0, 0.25),
+                new CollageSlot(0.0, 0.5, 1.0, 0.25),
+                new CollageSlot(0.0, 0.75, 1.0, 0.25)
             })
     };
 
@@ -149,7 +149,10 @@ internal static class CollageTemplateCatalog
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawRectangle(new SolidColorBrush(backgroundColor), null, new Rect(0, 0, canvasWidth, canvasHeight));
+            if (backgroundColor.A > 0)
+            {
+                dc.DrawRectangle(new SolidColorBrush(backgroundColor), null, new Rect(0, 0, canvasWidth, canvasHeight));
+            }
 
             for (int i = 0; i < template.Slots.Count; i++)
             {
@@ -164,7 +167,7 @@ internal static class CollageTemplateCatalog
                 {
                     DrawImageInRect(dc, img, rect, cropToFill, tf);
                 }
-                else
+                else if (backgroundColor.A > 0)
                 {
                     dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(226, 232, 240)), null, rect);
                 }
