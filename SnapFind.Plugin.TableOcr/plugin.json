@@ -2,7 +2,7 @@
   "id": "SnapFind.Plugin.TableOcr",
   "name": "表格识别",
   "nameEn": "Table OCR",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "框选表格即刻识别为可编辑网格，支持一键粘贴为 Excel 纯数据（TSV）、带格式表格（HTML）、CSV 与 Markdown。",
   "descriptionEn": "Capture tables into an editable grid and copy as TSV for spreadsheets, formatted HTML tables, CSV, or Markdown.",
   "author": "SnapFind Community",

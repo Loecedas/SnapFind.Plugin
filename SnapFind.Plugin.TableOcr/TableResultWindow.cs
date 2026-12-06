@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -52,12 +53,14 @@ internal sealed class TableResultWindow : Window
     private readonly ScrollViewer _gridScroll;
     private readonly Grid _tableGrid;
     private readonly TextBox _previewBox;
+    private readonly ScrollBar _extHScroll;
     private readonly TextBlock _hintText;
     private readonly DispatcherTimer _toastTimer;
 
     private ViewMode _mode = ViewMode.Table;
     private bool _isPinned;
     private bool _suppressCellSync;
+    private bool _syncingScroll;
 
     public TableResultWindow(
         List<List<string>> initialRows,
@@ -120,6 +123,7 @@ internal sealed class TableResultWindow : Window
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -250,7 +254,7 @@ internal sealed class TableResultWindow : Window
         _gridScroll = new ScrollViewer
         {
             MaxHeight = 360,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = _tableGrid
         };
@@ -266,12 +270,29 @@ internal sealed class TableResultWindow : Window
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             FontFamily = new FontFamily("Cascadia Code, Consolas, Microsoft YaHei UI"),
             Visibility = Visibility.Collapsed
         };
         _previewBox.SetResourceReference(BackgroundProperty, "InputBg");
         _previewBox.SetResourceReference(ForegroundProperty, "TextMain");
+
+        _extHScroll = new ScrollBar
+        {
+            Orientation = Orientation.Horizontal,
+            Height = 8,
+            Margin = new Thickness(14, 6, 14, 0),
+            Visibility = Visibility.Collapsed,
+            Cursor = Cursors.Hand,
+            Template = CreateMinimalHScrollBarTemplate()
+        };
+        _gridScroll.ScrollChanged += (_, _) => SyncExternalHScroll();
+        _previewBox.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => SyncExternalHScroll()));
+        _extHScroll.Scroll += (_, e) => ApplyExternalHScroll(e.NewValue);
+        _extHScroll.ValueChanged += (_, e) =>
+        {
+            if (!_syncingScroll) ApplyExternalHScroll(e.NewValue);
+        };
 
         var contentHost = new Grid();
         contentHost.SizeChanged += (_, _) =>
@@ -289,6 +310,9 @@ internal sealed class TableResultWindow : Window
 
         Grid.SetRow(bodyWrap, 2);
         root.Children.Add(bodyWrap);
+
+        Grid.SetRow(_extHScroll, 3);
+        root.Children.Add(_extHScroll);
 
         // ─── 4. 底栏 ───
         var footGrid = new Grid { Margin = new Thickness(14, 10, 14, 12) };
@@ -334,7 +358,7 @@ internal sealed class TableResultWindow : Window
 
         var footWrap = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 10, 0, 0), Child = footGrid };
         footWrap.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
-        Grid.SetRow(footWrap, 3);
+        Grid.SetRow(footWrap, 4);
         root.Children.Add(footWrap);
 
         PreviewKeyDown += OnWindowPreviewKeyDown;
@@ -380,7 +404,7 @@ internal sealed class TableResultWindow : Window
         if (mode == ViewMode.Markdown)
         {
             _previewBox.TextWrapping = TextWrapping.NoWrap;
-            _previewBox.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+            _previewBox.HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden;
             _previewBox.Text = TableFormatter.ToMarkdown(_rows);
         }
         else if (mode == ViewMode.PlainText)
@@ -393,6 +417,7 @@ internal sealed class TableResultWindow : Window
         UpdateTabVisual(_tabTableBtn, mode == ViewMode.Table);
         UpdateTabVisual(_tabMdBtn, mode == ViewMode.Markdown);
         UpdateTabVisual(_tabTextBtn, mode == ViewMode.PlainText);
+        Dispatcher.BeginInvoke(SyncExternalHScroll, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private static void UpdateTabVisual(Button btn, bool active)
@@ -414,6 +439,11 @@ internal sealed class TableResultWindow : Window
             int rowCount = Math.Max(1, _rows.Count);
             int colCount = Math.Max(1, _rows.Max(r => r.Count));
             foreach (var r in _rows) while (r.Count < colCount) r.Add("");
+
+            // 单列表格自动换行免横向滚动；多列表格隐藏内置横条，由外置独立细滚动条控制
+            _gridScroll.HorizontalScrollBarVisibility = colCount <= 1
+                ? ScrollBarVisibility.Disabled
+                : ScrollBarVisibility.Hidden;
 
             _dimBadge.Text = TableOcrPlugin.L($"{rowCount} 行 × {colCount} 列", $"{rowCount} × {colCount}");
 
@@ -575,18 +605,116 @@ internal sealed class TableResultWindow : Window
         string tsv = TableFormatter.ToTsv(_rows);
         string? html = asHtml ? TableFormatter.ToHtmlFragment(_rows) : null;
         bool ok = await _copyToClipboard(tsv, html);
-        if (ok)
+        if (!ok)
         {
-            ShowToast(asHtml
-                ? TableOcrPlugin.L("已复制带格式表格（CF_HTML）", "Copied formatted table (HTML)")
-                : TableOcrPlugin.L("已复制纯数据（TSV）", "Copied plain data (TSV)"));
+            try { Clipboard.SetText(tsv); ok = true; } catch { }
         }
+        ShowToast(ok
+            ? (asHtml
+                ? TableOcrPlugin.L("已复制带格式表格（CF_HTML）", "Copied formatted table (HTML)")
+                : TableOcrPlugin.L("已复制纯数据（TSV）", "Copied plain data (TSV)"))
+            : TableOcrPlugin.L("剪贴板写入失败，请重试", "Clipboard write failed, please retry"));
     }
 
     private async Task CopyPlainAsync(string text, string label)
     {
         bool ok = await _copyToClipboard(text, null);
-        if (ok) ShowToast(TableOcrPlugin.L($"已复制 {label}", $"Copied {label}"));
+        if (!ok)
+        {
+            try { Clipboard.SetText(text); ok = true; } catch { }
+        }
+        ShowToast(ok
+            ? TableOcrPlugin.L($"已复制 {label}", $"Copied {label}")
+            : TableOcrPlugin.L("剪贴板写入失败，请重试", "Clipboard write failed, please retry"));
+    }
+
+    private ScrollViewer? GetActiveHorizontalScrollViewer()
+    {
+        if (_mode == ViewMode.Table) return _gridScroll;
+        return FindVisualChild<ScrollViewer>(_previewBox);
+    }
+
+    private void SyncExternalHScroll()
+    {
+        var sv = GetActiveHorizontalScrollViewer();
+        if (sv == null || sv.ScrollableWidth <= 1.0)
+        {
+            _extHScroll.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _syncingScroll = true;
+        try
+        {
+            _extHScroll.Minimum = 0;
+            _extHScroll.Maximum = sv.ScrollableWidth;
+            _extHScroll.ViewportSize = sv.ViewportWidth;
+            _extHScroll.Value = sv.HorizontalOffset;
+            _extHScroll.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            _syncingScroll = false;
+        }
+    }
+
+    private void ApplyExternalHScroll(double offset)
+    {
+        var sv = GetActiveHorizontalScrollViewer();
+        if (sv == null) return;
+        _syncingScroll = true;
+        try { sv.ScrollToHorizontalOffset(offset); }
+        finally { _syncingScroll = false; }
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T matched) return matched;
+            var nested = FindVisualChild<T>(child);
+            if (nested != null) return nested;
+        }
+        return null;
+    }
+
+    private static ControlTemplate CreateMinimalHScrollBarTemplate()
+    {
+        const string xaml = """
+            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             TargetType="ScrollBar">
+                <Border Background="#FFF1F5F9" CornerRadius="4">
+                    <Track x:Name="PART_Track" IsDirectionReversed="False">
+                        <Track.DecreaseRepeatButton>
+                            <RepeatButton Command="ScrollBar.PageLeftCommand" Opacity="0" Focusable="False" />
+                        </Track.DecreaseRepeatButton>
+                        <Track.Thumb>
+                            <Thumb>
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="Thumb">
+                                        <Border x:Name="ThumbBd" Background="#FF94A3B8" CornerRadius="4" Margin="0,1" />
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ThumbBd" Property="Background" Value="#FF64748B" />
+                                            </Trigger>
+                                            <Trigger Property="IsDragging" Value="True">
+                                                <Setter TargetName="ThumbBd" Property="Background" Value="#FF475569" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Track.Thumb>
+                        <Track.IncreaseRepeatButton>
+                            <RepeatButton Command="ScrollBar.PageRightCommand" Opacity="0" Focusable="False" />
+                        </Track.IncreaseRepeatButton>
+                    </Track>
+                </Border>
+            </ControlTemplate>
+            """;
+        return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
     }
 
     private void ExportCsv()

@@ -211,7 +211,8 @@ jobs:
               exit 1
           }
 
-          $zips = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release-zips") -Filter *.zip -File)
+          $releaseZipDir = Join-Path $env:RUNNER_TEMP "release-zips"
+          $zips = @(Get-ChildItem -LiteralPath $releaseZipDir -Filter *.zip -File)
           if ($zips.Count -eq 0) {
               Write-Error "未找到待发布的插件压缩包"
               exit 1
@@ -245,9 +246,14 @@ jobs:
               }
           }
 
-          $zipPaths = $zips | ForEach-Object { $_.FullName }
-          gh release upload latest @zipPaths --clobber
-          if ($LASTEXITCODE -ne 0) { Write-Error "上传插件包失败"; exit 1 }
+          Push-Location $releaseZipDir
+          try {
+              $zipNames = @($zips | ForEach-Object { $_.Name })
+              gh release upload latest @zipNames --clobber
+              if ($LASTEXITCODE -ne 0) { Write-Error "上传插件包失败"; exit 1 }
+          } finally {
+              Pop-Location
+          }
 
           # 基于 latest 中当前所有插件包重算校验文件
           $sumDir = Join-Path $env:RUNNER_TEMP "checksum-zips"
@@ -264,10 +270,16 @@ jobs:
           }
           $sumPath = Join-Path $sumDir "SHA256SUMS.txt"
           Set-Content -LiteralPath $sumPath -Value (($sumLines -join "`n") + "`n") -Encoding UTF8 -NoNewline
-          gh release upload latest $sumPath --clobber
-          if ($LASTEXITCODE -ne 0) {
-              Write-Error "上传 SHA256SUMS.txt 失败"
-              exit 1
+
+          Push-Location $sumDir
+          try {
+              gh release upload latest "SHA256SUMS.txt" --clobber
+              if ($LASTEXITCODE -ne 0) {
+                  Write-Error "上传 SHA256SUMS.txt 失败"
+                  exit 1
+              }
+          } finally {
+              Pop-Location
           }
 
           gh release edit latest --title $title --notes-file $notesPath --latest
