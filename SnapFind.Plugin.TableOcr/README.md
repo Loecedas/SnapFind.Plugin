@@ -2,7 +2,7 @@
 
 框选屏幕表格即刻识别为可编辑网格，复用宿主内置 OCR 文本块坐标做行列聚类（支持有框线、无框线、空单元格及连续多选区合并），可选按需下载 `SLANet_plus` 结构模型提升复杂表格精度，并支持一键复制为 Excel 纯数据（TSV）或带格式表格（HTML）。
 
-- 版本：`1.0.1`（`apiVersion: 3`）
+- 版本：`1.0.2`（`apiVersion: 3`）
 - 权限：`capture` / `screenshot` / `ocr` / `clipboard` / `config` / `hotkey`
 - 默认快捷键：`Ctrl + Alt + T`（也可在设置中改键）
 
@@ -24,4 +24,4 @@
 pwsh -NoProfile -File .\scripts\Build-Plugin.ps1 -ProjectDir .\SnapFind.Plugin.TableOcr
 ```
 
-在 SnapFind「扩展插件 → 导入扩展插件」中选择生成的 `SnapFind.Plugin.TableOcr\releases\SnapFind.Plugin.TableOcr_v1.0.1.zip` 即可。
+在 SnapFind「扩展插件 → 导入扩展插件」中选择生成的 `SnapFind.Plugin.TableOcr\releases\SnapFind.Plugin.TableOcr_v1.0.2.zip` 即可。
