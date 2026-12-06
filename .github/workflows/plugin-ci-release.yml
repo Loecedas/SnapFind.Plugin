@@ -249,7 +249,7 @@ jobs:
           Push-Location $releaseZipDir
           try {
               $zipNames = @($zips | ForEach-Object { $_.Name })
-              gh release upload latest @zipNames --clobber
+              gh release upload latest @zipNames --repo $env:GITHUB_REPOSITORY --clobber
               if ($LASTEXITCODE -ne 0) { Write-Error "上传插件包失败"; exit 1 }
           } finally {
               Pop-Location
@@ -273,7 +273,7 @@ jobs:
 
           Push-Location $sumDir
           try {
-              gh release upload latest "SHA256SUMS.txt" --clobber
+              gh release upload latest "SHA256SUMS.txt" --repo $env:GITHUB_REPOSITORY --clobber
               if ($LASTEXITCODE -ne 0) {
                   Write-Error "上传 SHA256SUMS.txt 失败"
                   exit 1
