@@ -65,6 +65,7 @@ $plugins = Get-ChildItem -LiteralPath $root -Directory | Where-Object {
         Version = [string]$manifest.version
         Desc    = if ($desc) { ("$($desc.Value)" -replace '\r?\n', ' ').Trim() } else { "" }
         DocUrl  = "$baseUrl/blob/$Branch/$($_.Name)/README.md"
+        LogUrl  = "$baseUrl/blob/$Branch/$($_.Name)/CHANGELOG.md"
     }
 }
 if (-not $plugins) { Fail "未找到任何插件目录：$root" }
@@ -99,7 +100,7 @@ $lines.Add("## 插件列表")
 $lines.Add("")
 foreach ($item in $plugins) {
     $suffix = if ($item.Desc) { " — $($item.Desc)" } else { "" }
-    $lines.Add("- [**$($item.Name)**]($($item.DocUrl)) ``v$($item.Version)``$suffix")
+    $lines.Add("- [**$($item.Name)**]($($item.DocUrl)) ``v$($item.Version)``$suffix（[更新日志]($($item.LogUrl))）")
 }
 
 $lines.Add("")
