@@ -122,6 +122,14 @@ public partial class CaptureOverlayWindow : Window
     private Point _textDragOriginalStart;
     private Point _textDragOriginalEnd;
     private Point _textDragStartMousePixel;
+    private bool _isResizingAnnotation;
+    private ResizeHandle _activeAnnResizeHandle = ResizeHandle.None;
+    private Rect _annResizeOriginalBounds;
+    private Point _annResizeOriginalStart;
+    private Point _annResizeOriginalEnd;
+    private double _annResizeOriginalFontSize;
+    private double _annResizeOriginalTextBoxWidth;
+    private Point _annResizeStartMousePixel;
 
     private CancellationTokenSource? _detectCts;
     private List<DetectedRegion> _detectedRegions = new();
@@ -245,6 +253,20 @@ public partial class CaptureOverlayWindow : Window
         StrokeSlider.Value = _currentStrokeThickness;
         _uiElementDetectActive = _config.EnableUiElementDetection;
         _altReadyForPeek = !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+        ApplyPixelAlignedChrome();
+
+        // 元素变为可见时才实例化模板子树，届时再对齐一次，让按钮、提示条、子栏的圆角也吃上像素对齐
+        foreach (var chromeHost in new FrameworkElement[] { ToolbarContainer, PropertySubBar, SelectingHintPill, MagnifierPanel, WindowListPanel })
+        {
+            chromeHost.IsVisibleChanged += (_, e) =>
+            {
+                if (e.NewValue is true) Dispatcher.BeginInvoke(new Action(ApplyPixelAlignedChrome), System.Windows.Threading.DispatcherPriority.Loaded);
+            };
+        }
+
+        // ToolTip 是独立的弹出视觉树，遍历不到；用运行时模板给它同样的圆角与内边距
+        ApplyToolTipStyle();
+
         _isInitialized = true;
     }
 
@@ -292,6 +314,8 @@ public partial class CaptureOverlayWindow : Window
                 ScreenBackgroundImage.Source = sharpBmp;
                 UpdateMaskGeometry(Rect.Empty);
             }
+
+            ApplyPixelAlignedChrome();
         }
 
         if (_config.EnableTabWindowPicker)
@@ -319,8 +343,8 @@ public partial class CaptureOverlayWindow : Window
 
             SelectingHintPill.Visibility = Visibility.Visible;
             SelectingHintPill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(SelectingHintPill, Math.Max(12, (Width - SelectingHintPill.DesiredSize.Width) / 2.0));
-            Canvas.SetTop(SelectingHintPill, Math.Max(12, Height - SelectingHintPill.DesiredSize.Height - 54));
+            Canvas.SetLeft(SelectingHintPill, SnapX(Math.Max(12, (Width - SelectingHintPill.DesiredSize.Width) / 2.0)));
+            Canvas.SetTop(SelectingHintPill, SnapY(Math.Max(12, Height - SelectingHintPill.DesiredSize.Height - 54)));
         }
 
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -376,6 +400,136 @@ public partial class CaptureOverlayWindow : Window
     private Point DipToPixel(Point dip) => new(dip.X * _dpiScaleX, dip.Y * _dpiScaleY);
     private Rect PixelToDip(Rect px) => new(px.X / _dpiScaleX, px.Y / _dpiScaleY, px.Width / _dpiScaleX, px.Height / _dpiScaleY);
 
+    // 把 DIP 吸附到物理像素边界：非 100% 缩放下 Math.Round(DIP) 会落到半像素，导致圆角与 1px 边框发虚
+    private double SnapX(double dip) => _dpiScaleX > 0.1 ? Math.Round(dip * _dpiScaleX) / _dpiScaleX : dip;
+    private double SnapY(double dip) => _dpiScaleY > 0.1 ? Math.Round(dip * _dpiScaleY) / _dpiScaleY : dip;
+
+    private Rect SnapRect(Rect dip)
+    {
+        double left = SnapX(dip.X);
+        double top = SnapY(dip.Y);
+        return new Rect(left, top, SnapX(dip.X + dip.Width) - left, SnapY(dip.Y + dip.Height) - top);
+    }
+
+    private void ApplyPixelAlignedChrome()
+    {
+        double sx = _dpiScaleX > 0.1 ? _dpiScaleX : 1.0;
+        double sy = _dpiScaleY > 0.1 ? _dpiScaleY : 1.0;
+        var cardCorner = new CornerRadius(4 / sx);
+        var cardBorder = new Thickness(1 / sx);
+        var cardBorderBrush = new SolidColorBrush(Color.FromRgb(0xD0, 0xD7, 0xDE));
+
+        AlignChromeTree(this);
+
+        // 统一使用 4 物理像素圆角与 1 物理像素描边，避免非 100% DPI 下四角发虚
+        foreach (var card in new[] { MainToolbarBorder, PropertySubBar, HistoryPopup, SelectingHintPill })
+        {
+            card.CornerRadius = cardCorner;
+            card.BorderThickness = cardBorder;
+            card.BorderBrush = cardBorderBrush;
+        }
+        SnapPadding(MainToolbarBorder, 6, 4);
+        SnapPadding(PropertySubBar, 8, 5);
+        SnapPadding(SelectingHintPill, 12, 6);
+
+        SnapPadding(HoverElementBadge, 8, 4);
+        SnapPadding(SmartHoverBadge, 8, 4);
+        SnapPadding(SizeBadge, 8, 4);
+        SnapPadding(ColorCopyToast, 14, 8);
+        SnapPadding(RecTimerBadge, 8, 4);
+
+        double selDip = Math.Max(1, Math.Round(1.5 * sx)) / sx;
+        if (!_isInlineRecording)
+        {
+            SelectionBorder.BorderThickness = new Thickness(selDip);
+        }
+    }
+
+    // 递归把所有 Border 的圆角与描边换算成整数物理像素；0 值保持 0，不改变无边框元素
+    private void AlignChromeTree(DependencyObject root)
+    {
+        double sx = _dpiScaleX > 0.1 ? _dpiScaleX : 1.0;
+        double sy = _dpiScaleY > 0.1 ? _dpiScaleY : 1.0;
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Border border)
+            {
+                var radius = border.CornerRadius;
+                var snapped = new CornerRadius(
+                    SnapDim(radius.TopLeft, sx), SnapDim(radius.TopRight, sx),
+                    SnapDim(radius.BottomRight, sx), SnapDim(radius.BottomLeft, sx));
+                if (!snapped.Equals(radius)) border.CornerRadius = snapped;
+
+                var thickness = border.BorderThickness;
+                var snappedThickness = new Thickness(
+                    SnapDim(thickness.Left, sy), SnapDim(thickness.Top, sy),
+                    SnapDim(thickness.Right, sy), SnapDim(thickness.Bottom, sy));
+                if (!snappedThickness.Equals(thickness)) border.BorderThickness = snappedThickness;
+            }
+            AlignChromeTree(child);
+        }
+    }
+
+    // 把水平/垂直内边距换算成整数物理像素
+    private void SnapPadding(Border element, double horizontal, double vertical)
+    {
+        double sx = _dpiScaleX > 0.1 ? _dpiScaleX : 1.0;
+        double sy = _dpiScaleY > 0.1 ? _dpiScaleY : 1.0;
+        element.Padding = new Thickness(
+            Math.Max(1, Math.Round(horizontal * sx)) / sx,
+            Math.Max(1, Math.Round(vertical * sy)) / sy,
+            Math.Max(1, Math.Round(horizontal * sx)) / sx,
+            Math.Max(1, Math.Round(vertical * sy)) / sy);
+    }
+
+    // ToolTip 不在窗口可视树内，只能用资源给它的模板提供圆角与内边距；失败不影响截图主流程
+    // 按物理像素取整的内边距（当前窗口 DPI）
+    private Thickness Pad(double horizontal, double vertical)
+    {
+        double sx = _dpiScaleX > 0.1 ? _dpiScaleX : 1.0;
+        double sy = _dpiScaleY > 0.1 ? _dpiScaleY : 1.0;
+        double x = Math.Max(1, Math.Round(horizontal * sx)) / sx;
+        double y = vertical <= 0 ? 0 : Math.Max(1, Math.Round(vertical * sy)) / sy;
+        return new Thickness(x, y, x, y);
+    }
+
+    private void ApplyToolTipStyle()
+    {
+        try
+        {
+            double sx = _dpiScaleX > 0.1 ? _dpiScaleX : 1.0;
+            double sy = _dpiScaleY > 0.1 ? _dpiScaleY : 1.0;
+            double padX = Math.Max(1, Math.Round(9 * sx)) / sx;
+            double padY = Math.Max(1, Math.Round(5 * sy)) / sy;
+            Resources["ChromeTipRadius"] = new CornerRadius(4 / sx);
+            Resources["ChromeTipPadding"] = new Thickness(padX, padY, padX, padY);
+            double tipBorder = Math.Max(1, Math.Round(sx)) / sx;   // 1 物理像素
+            Resources["ChromeTipBorder"] = new Thickness(tipBorder);
+
+            // 按钮高度已固定 28 DIP 并垂直居中，水平留白按物理像素取整
+            Resources["ChromeToolPad"] = Pad(8, 0);
+            Resources["ChromeActionPad"] = Pad(10, 0);
+            Resources["ChromeOutlinePad"] = Pad(10, 0);
+            Resources["ChromeKeycapPad"] = new Thickness(
+                Math.Max(1, Math.Round(6 * sx)) / sx, 0,
+                Math.Max(1, Math.Round(6 * sx)) / sx, Math.Max(1, Math.Round(1 * sy)) / sy);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine("ToolTip 样式应用失败: " + ex.Message);
+        }
+    }
+
+    // 0 保持 0；非 0 则取整到最近的整数物理像素（至少 1px）
+    private static double SnapDim(double dip, double scale)
+    {
+        if (dip <= 0) return 0;
+        return Math.Max(1, Math.Round(dip * scale)) / scale;
+    }
+
     #endregion
 
     #region Mouse Interaction
@@ -417,11 +571,29 @@ public partial class CaptureOverlayWindow : Window
             return;
         }
 
-        if (_activeTool is AnnotationTool.Text or AnnotationTool.None && _selectionPixelRect.Contains(pxPos))
+        if (_activeTool is AnnotationTool.Text or AnnotationTool.None or AnnotationTool.Rectangle or AnnotationTool.Ellipse && _selectionPixelRect.Contains(pxPos))
         {
-            var hitItem = _activeTool == AnnotationTool.Text
-                ? HitTestTextAnnotation(pxPos)
-                : HitTestSelectableAnnotation(pxPos);
+            var annHandle = HitTestAnnotationResizeHandle(pxPos);
+            if (annHandle != ResizeHandle.None && _selectedTextItem != null)
+            {
+                _isResizingAnnotation = true;
+                _activeAnnResizeHandle = annHandle;
+                _annResizeStartMousePixel = pxPos;
+                _annResizeOriginalStart = _selectedTextItem.StartPoint;
+                _annResizeOriginalEnd = _selectedTextItem.EndPoint;
+                _annResizeOriginalFontSize = _selectedTextItem.FontSize;
+                _annResizeOriginalTextBoxWidth = _selectedTextItem.TextBoxWidth;
+                _annResizeOriginalBounds = GetAnnotationBounds(_selectedTextItem);
+                RootCanvas.CaptureMouse();
+                return;
+            }
+
+            var hitItem = _activeTool switch
+            {
+                AnnotationTool.Text => HitTestTextAnnotation(pxPos),
+                AnnotationTool.Rectangle or AnnotationTool.Ellipse => HitTestSelectableShape(pxPos, _activeTool),
+                _ => HitTestSelectableAnnotation(pxPos)
+            };
             if (hitItem != null)
             {
                 if (e.ClickCount == 2 && hitItem.Tool == AnnotationTool.Text)
@@ -550,6 +722,16 @@ public partial class CaptureOverlayWindow : Window
             return;
         }
 
+        if (_isResizingAnnotation && _selectedTextItem != null)
+        {
+            ApplyAnnotationResize(pxPos, Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            UpdateTextSelectionBox(_selectedTextItem);
+            if (IsRedactionTool(_selectedTextItem.Tool))
+                RefreshRedactedSelectionPreview();
+            _annotationLayer.InvalidateVisual();
+            return;
+        }
+
         if (_isDraggingTextItem && _selectedTextItem != null)
         {
             if (_selectedTextItem.Tool is AnnotationTool.Text or AnnotationTool.StepNumber)
@@ -583,8 +765,8 @@ public partial class CaptureOverlayWindow : Window
             double nx = Math.Clamp(_toolbarDragStartPos.X + dx, 8, Math.Max(8, Width - tbSize.Width - 8));
             double ny = Math.Clamp(_toolbarDragStartPos.Y + dy, 8, Math.Max(8, Height - tbSize.Height - 8));
             _toolbarManualPosition = new Point(nx, ny);
-            Canvas.SetLeft(ToolbarContainer, Math.Round(nx));
-            Canvas.SetTop(ToolbarContainer, Math.Round(ny));
+            Canvas.SetLeft(ToolbarContainer, SnapX(nx));
+            Canvas.SetTop(ToolbarContainer, SnapY(ny));
             if (_isInlineRecording) ApplyRecordingWindowRegion();
             return;
         }
@@ -656,10 +838,22 @@ public partial class CaptureOverlayWindow : Window
             HideSmartHoverVisual();
         }
 
-        if (_activeTool is AnnotationTool.Text or AnnotationTool.None && InlineTextBox.Visibility != Visibility.Visible)
+        if (_activeTool is AnnotationTool.Text or AnnotationTool.None or AnnotationTool.Rectangle or AnnotationTool.Ellipse && InlineTextBox.Visibility != Visibility.Visible)
         {
+            var hoverAnnHandle = _selectionPixelRect.Contains(pxPos) ? HitTestAnnotationResizeHandle(pxPos) : ResizeHandle.None;
+            if (hoverAnnHandle != ResizeHandle.None)
+            {
+                Cursor = GetResizeCursor(hoverAnnHandle);
+                return;
+            }
+
             var hoverText = _selectionPixelRect.Contains(pxPos)
-                ? (_activeTool == AnnotationTool.Text ? HitTestTextAnnotation(pxPos) : HitTestSelectableAnnotation(pxPos))
+                ? (_activeTool switch
+                {
+                    AnnotationTool.Text => HitTestTextAnnotation(pxPos),
+                    AnnotationTool.Rectangle or AnnotationTool.Ellipse => HitTestSelectableShape(pxPos, _activeTool),
+                    _ => HitTestSelectableAnnotation(pxPos)
+                })
                 : null;
             if (hoverText != null)
             {
@@ -677,7 +871,7 @@ public partial class CaptureOverlayWindow : Window
                 }
                 else
                 {
-                    Cursor = Cursors.Cross;
+                    Cursor = _activeTool == AnnotationTool.Text ? Cursors.IBeam : Cursors.Cross;
                 }
                 UpdateTextSelectionBox(_selectedTextItem);
             }
@@ -718,6 +912,32 @@ public partial class CaptureOverlayWindow : Window
             }
 
             EnterEditingStage();
+            return;
+        }
+
+        if (_isResizingAnnotation)
+        {
+            _isResizingAnnotation = false;
+            _activeAnnResizeHandle = ResizeHandle.None;
+            if (_selectedTextItem != null)
+            {
+                var item = _selectedTextItem;
+                var oldS = _annResizeOriginalStart;
+                var oldE = _annResizeOriginalEnd;
+                var oldF = _annResizeOriginalFontSize;
+                var oldW = _annResizeOriginalTextBoxWidth;
+                var newS = item.StartPoint;
+                var newE = item.EndPoint;
+                var newF = item.FontSize;
+                var newW = item.TextBoxWidth;
+                if (oldS != newS || oldE != newE || Math.Abs(oldF - newF) > 0.1 || Math.Abs(oldW - newW) > 0.1)
+                {
+                    PushUndo(
+                        () => { item.StartPoint = oldS; item.EndPoint = oldE; item.FontSize = oldF; item.TextBoxWidth = oldW; SelectTextAnnotation(item); if (IsRedactionTool(item.Tool)) RefreshRedactedSelectionPreview(); _annotationLayer.InvalidateVisual(); },
+                        () => { item.StartPoint = newS; item.EndPoint = newE; item.FontSize = newF; item.TextBoxWidth = newW; SelectTextAnnotation(item); if (IsRedactionTool(item.Tool)) RefreshRedactedSelectionPreview(); _annotationLayer.InvalidateVisual(); });
+                }
+            }
+            UpdateTextSelectionBox(_selectedTextItem);
             return;
         }
 
@@ -810,6 +1030,10 @@ public partial class CaptureOverlayWindow : Window
             if (valid)
             {
                 CommitAddAnnotation(finished);
+                if (finished.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse)
+                {
+                    SelectTextAnnotation(finished);
+                }
             }
             else
             {
@@ -1007,8 +1231,8 @@ public partial class CaptureOverlayWindow : Window
         SmartHoverBadge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double badgeY = Math.Max(4, dipRect.Top - SmartHoverBadge.DesiredSize.Height - 4);
         double badgeX = Math.Clamp(dipRect.Left, 4, Math.Max(4, Width - SmartHoverBadge.DesiredSize.Width - 4));
-        Canvas.SetLeft(SmartHoverBadge, badgeX);
-        Canvas.SetTop(SmartHoverBadge, badgeY);
+        Canvas.SetLeft(SmartHoverBadge, SnapX(badgeX));
+        Canvas.SetTop(SmartHoverBadge, SnapY(badgeY));
     }
 
     private void ShowExistingRedactionHoverHint(Rect pxRect, Point pxPos)
@@ -1044,8 +1268,8 @@ public partial class CaptureOverlayWindow : Window
             badgeY = Math.Clamp(badgeY, 4, Math.Max(4, Height - tipH - 4));
         }
 
-        Canvas.SetLeft(SmartHoverBadge, badgeX);
-        Canvas.SetTop(SmartHoverBadge, badgeY);
+        Canvas.SetLeft(SmartHoverBadge, SnapX(badgeX));
+        Canvas.SetTop(SmartHoverBadge, SnapY(badgeY));
     }
 
     private void HideSmartHoverVisual()
@@ -1159,8 +1383,8 @@ public partial class CaptureOverlayWindow : Window
                         double bh = HoverElementBadge.DesiredSize.Height;
                         double bx = Math.Clamp(Math.Round(dipHit.X), 6, Math.Max(6, Width - bw - 6));
                         double by = dipHit.Y >= bh + 8 ? Math.Round(dipHit.Y - bh - 4) : Math.Round(dipHit.Bottom + 4);
-                        Canvas.SetLeft(HoverElementBadge, bx);
-                        Canvas.SetTop(HoverElementBadge, by);
+                        Canvas.SetLeft(HoverElementBadge, SnapX(bx));
+                        Canvas.SetTop(HoverElementBadge, SnapY(by));
                         HoverElementBadge.Visibility = Visibility.Visible;
                     }
                     return;
@@ -1264,8 +1488,8 @@ public partial class CaptureOverlayWindow : Window
         if (left + 124 > Width) left = dipPos.X - 130;
         if (top + 120 > Height) top = dipPos.Y - 126;
 
-        Canvas.SetLeft(MagnifierPanel, Math.Max(4, left));
-        Canvas.SetTop(MagnifierPanel, Math.Max(4, top));
+        Canvas.SetLeft(MagnifierPanel, SnapX(Math.Max(4, left)));
+        Canvas.SetTop(MagnifierPanel, SnapY(Math.Max(4, top)));
         MagnifierPanel.Visibility = Visibility.Visible;
     }
 
@@ -1284,8 +1508,8 @@ public partial class CaptureOverlayWindow : Window
         ColorCopyToastText.Text = text;
         ColorCopyToast.Visibility = Visibility.Visible;
         ColorCopyToast.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(ColorCopyToast, Math.Max(12, (Width - ColorCopyToast.DesiredSize.Width) / 2.0));
-        Canvas.SetTop(ColorCopyToast, 24);
+        Canvas.SetLeft(ColorCopyToast, SnapX(Math.Max(12, (Width - ColorCopyToast.DesiredSize.Width) / 2.0)));
+        Canvas.SetTop(ColorCopyToast, SnapY(24));
         _toastTimer.Stop();
         _toastTimer.Start();
     }
@@ -1300,7 +1524,7 @@ public partial class CaptureOverlayWindow : Window
             return;
         }
 
-        Rect dip = PixelToDip(_selectionPixelRect);
+        Rect dip = SnapRect(PixelToDip(_selectionPixelRect));
         UpdateMaskGeometry(dip);
 
         Canvas.SetLeft(SelectionBorder, dip.X);
@@ -1311,8 +1535,8 @@ public partial class CaptureOverlayWindow : Window
 
         SizeBadgeText.Text = $"{(int)Math.Round(_selectionPixelRect.Width)} × {(int)Math.Round(_selectionPixelRect.Height)}";
         SizeBadge.Visibility = Visibility.Visible;
-        Canvas.SetLeft(SizeBadge, dip.X);
-        Canvas.SetTop(SizeBadge, Math.Max(4, dip.Y - 26));
+        Canvas.SetLeft(SizeBadge, SnapX(dip.X));
+        Canvas.SetTop(SizeBadge, SnapY(Math.Max(4, dip.Y - 26)));
 
         if (_stage == OverlayStage.Editing)
         {
@@ -1406,8 +1630,8 @@ public partial class CaptureOverlayWindow : Window
             }
         }
 
-        Canvas.SetLeft(ToolbarContainer, Math.Round(left));
-        Canvas.SetTop(ToolbarContainer, Math.Round(top));
+        Canvas.SetLeft(ToolbarContainer, SnapX(left));
+        Canvas.SetTop(ToolbarContainer, SnapY(top));
     }
 
     #endregion
@@ -1439,7 +1663,7 @@ public partial class CaptureOverlayWindow : Window
     private void SetActiveTool(AnnotationTool tool)
     {
         _activeTool = tool;
-        if (tool is not (AnnotationTool.Text or AnnotationTool.None))
+        if (tool != AnnotationTool.None && _selectedTextItem != null && _selectedTextItem.Tool != tool)
             SelectTextAnnotation(null);
 
         foreach (var b in new[] { BtnRect, BtnEllipse, BtnArrow, BtnPen, BtnHighlighter, BtnText, BtnStep, BtnMosaic, BtnGaussian, BtnSolid })
@@ -1511,6 +1735,9 @@ public partial class CaptureOverlayWindow : Window
             FillShapeCheck.Visibility = tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+            TextBgCheck.Visibility = tool == AnnotationTool.Text
+                ? Visibility.Visible
+                : Visibility.Collapsed;
             HideSmartHoverVisual();
         }
 
@@ -1552,7 +1779,42 @@ public partial class CaptureOverlayWindow : Window
         }
         if (_selectedTextItem != null)
         {
-            _selectedTextItem.FontSize = dipFontSize * _dpiScaleX;
+            if (_selectedTextItem.Tool == AnnotationTool.Text)
+            {
+                _selectedTextItem.FontSize = dipFontSize * _dpiScaleX;
+            }
+            else if (_selectedTextItem.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.Pen or AnnotationTool.Highlighter)
+            {
+                _selectedTextItem.StrokeThickness = _currentStrokeThickness;
+            }
+            UpdateTextSelectionBox(_selectedTextItem);
+            _annotationLayer.InvalidateVisual();
+        }
+    }
+
+    private void FillShapeCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_isInitialized || _selectedTextItem == null) return;
+        if (_selectedTextItem.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse)
+        {
+            _selectedTextItem.IsFilled = FillShapeCheck.IsChecked == true;
+            _annotationLayer.InvalidateVisual();
+        }
+    }
+
+    private void TextBgCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_isInitialized) return;
+        bool hasBg = TextBgCheck.IsChecked == true;
+        if (InlineTextBox.Visibility == Visibility.Visible)
+        {
+            InlineTextBox.Background = hasBg
+                ? CreateFrozenBrush(Color.FromArgb(196, 15, 23, 42))
+                : Brushes.Transparent;
+        }
+        if (_selectedTextItem != null && _selectedTextItem.Tool == AnnotationTool.Text)
+        {
+            _selectedTextItem.TextHasBackground = hasBg;
             UpdateTextSelectionBox(_selectedTextItem);
             _annotationLayer.InvalidateVisual();
         }
@@ -1955,7 +2217,178 @@ public partial class CaptureOverlayWindow : Window
     private void SelectTextAnnotation(AnnotationItem? item)
     {
         _selectedTextItem = item;
+        if (item != null)
+        {
+            if (item.Tool == AnnotationTool.Text)
+            {
+                TextBgCheck.Visibility = Visibility.Visible;
+                TextBgCheck.IsChecked = item.TextHasBackground;
+            }
+            else if (item.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse)
+            {
+                FillShapeCheck.Visibility = Visibility.Visible;
+                FillShapeCheck.IsChecked = item.IsFilled;
+            }
+        }
+        else if (_activeTool == AnnotationTool.None)
+        {
+            TextBgCheck.Visibility = Visibility.Collapsed;
+            FillShapeCheck.Visibility = Visibility.Collapsed;
+        }
         UpdateTextSelectionBox(item);
+    }
+
+    private AnnotationItem? HitTestSelectableShape(Point pxPos, AnnotationTool tool)
+    {
+        double padX = 8 * _dpiScaleX;
+        double padY = 8 * _dpiScaleY;
+        for (int i = _annotations.Count - 1; i >= 0; i--)
+        {
+            var item = _annotations[i];
+            if (item.Tool != tool) continue;
+            var r = item.GetNormalizedRect();
+            r.Inflate(padX, padY);
+            if (r.Contains(pxPos)) return item;
+        }
+        return null;
+    }
+
+    private Rect GetAnnotationBounds(AnnotationItem item)
+    {
+        if (item.Tool == AnnotationTool.Text)
+        {
+            return string.IsNullOrWhiteSpace(item.Text)
+                ? Rect.Empty
+                : ImageRedactionEngine.MeasureTextAnnotationBounds(item);
+        }
+        if (item.Tool == AnnotationTool.StepNumber)
+        {
+            double r = 16 * _dpiScaleX;
+            return new Rect(item.StartPoint.X - r, item.StartPoint.Y - r, r * 2, r * 2);
+        }
+        if (item.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.SolidBlock)
+        {
+            return item.GetNormalizedRect();
+        }
+        return Rect.Empty;
+    }
+
+    private ResizeHandle HitTestAnnotationResizeHandle(Point pxPos)
+    {
+        if (_selectedTextItem == null || AnnotationHandlesLayer.Visibility != Visibility.Visible)
+            return ResizeHandle.None;
+
+        var bounds = GetAnnotationBounds(_selectedTextItem);
+        if (bounds.IsEmpty) return ResizeHandle.None;
+
+        Rect dip = PixelToDip(bounds);
+        dip.Inflate(4, 3);
+        Point dipPos = new Point(pxPos.X / _dpiScaleX, pxPos.Y / _dpiScaleY);
+        const double hitR = 9.0;
+
+        bool isText = _selectedTextItem.Tool == AnnotationTool.Text;
+        (ResizeHandle handle, Point pt)[] pts = isText
+            ? new[]
+            {
+                (ResizeHandle.TopLeft, dip.TopLeft),
+                (ResizeHandle.TopRight, dip.TopRight),
+                (ResizeHandle.Right, new Point(dip.Right, dip.Top + dip.Height / 2)),
+                (ResizeHandle.BottomRight, dip.BottomRight),
+                (ResizeHandle.BottomLeft, dip.BottomLeft),
+                (ResizeHandle.Left, new Point(dip.Left, dip.Top + dip.Height / 2))
+            }
+            : new[]
+            {
+                (ResizeHandle.TopLeft, dip.TopLeft),
+                (ResizeHandle.Top, new Point(dip.Left + dip.Width / 2, dip.Top)),
+                (ResizeHandle.TopRight, dip.TopRight),
+                (ResizeHandle.Right, new Point(dip.Right, dip.Top + dip.Height / 2)),
+                (ResizeHandle.BottomRight, dip.BottomRight),
+                (ResizeHandle.Bottom, new Point(dip.Left + dip.Width / 2, dip.Bottom)),
+                (ResizeHandle.BottomLeft, dip.BottomLeft),
+                (ResizeHandle.Left, new Point(dip.Left, dip.Top + dip.Height / 2))
+            };
+
+        foreach (var (handle, pt) in pts)
+        {
+            if (Math.Abs(dipPos.X - pt.X) <= hitR && Math.Abs(dipPos.Y - pt.Y) <= hitR)
+                return handle;
+        }
+        return ResizeHandle.None;
+    }
+
+    private void ApplyAnnotationResize(Point pxPos, bool keepAspect)
+    {
+        if (_selectedTextItem == null) return;
+        double dx = pxPos.X - _annResizeStartMousePixel.X;
+        double dy = pxPos.Y - _annResizeStartMousePixel.Y;
+
+        if (_selectedTextItem.Tool == AnnotationTool.Text)
+        {
+            double padX = _selectedTextItem.TextHasBackground ? 10.0 : 0.0;
+            double minContentW = 36.0 * _dpiScaleX;
+            if (_activeAnnResizeHandle == ResizeHandle.Right)
+            {
+                double baseContentW = Math.Max(minContentW, _annResizeOriginalBounds.Width - padX * 2);
+                double maxAllowedW = Math.Max(minContentW, _selectionPixelRect.Right - _annResizeOriginalStart.X - padX * 2);
+                _selectedTextItem.TextBoxWidth = Math.Clamp(baseContentW + dx, minContentW, maxAllowedW);
+            }
+            else if (_activeAnnResizeHandle == ResizeHandle.Left)
+            {
+                double origRight = _annResizeOriginalBounds.Right;
+                double baseContentW = Math.Max(minContentW, _annResizeOriginalBounds.Width - padX * 2);
+                double newContentW = Math.Clamp(baseContentW - dx, minContentW, Math.Max(minContentW, origRight - _selectionPixelRect.Left - padX * 2));
+                _selectedTextItem.TextBoxWidth = newContentW;
+                double newX = Math.Clamp(origRight - newContentW - padX * 2, _selectionPixelRect.Left, origRight - minContentW - padX * 2);
+                _selectedTextItem.StartPoint = new Point(newX, _annResizeOriginalStart.Y);
+                _selectedTextItem.EndPoint = _selectedTextItem.StartPoint;
+            }
+            else
+            {
+                double dirX = _activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.BottomLeft ? -dx : dx;
+                double dirY = _activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.TopRight ? -dy : dy;
+                double delta = (dirX + dirY) * 0.5;
+                double baseDiag = Math.Max(40.0, (_annResizeOriginalBounds.Width + _annResizeOriginalBounds.Height) * 0.5);
+                double scale = Math.Clamp((baseDiag + delta) / baseDiag, 0.4, 3.5);
+                _selectedTextItem.FontSize = Math.Clamp(_annResizeOriginalFontSize * scale, 12.0 * _dpiScaleX, 96.0 * _dpiScaleX);
+                if (_annResizeOriginalTextBoxWidth > 0)
+                {
+                    _selectedTextItem.TextBoxWidth = Math.Max(minContentW, _annResizeOriginalTextBoxWidth * scale);
+                }
+            }
+            return;
+        }
+
+        double left = _annResizeOriginalBounds.Left;
+        double top = _annResizeOriginalBounds.Top;
+        double right = _annResizeOriginalBounds.Right;
+        double bottom = _annResizeOriginalBounds.Bottom;
+        double minSize = 12.0 * _dpiScaleX;
+
+        if (_activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.Left or ResizeHandle.BottomLeft)
+            left = Math.Clamp(left + dx, _selectionPixelRect.Left, right - minSize);
+        if (_activeAnnResizeHandle is ResizeHandle.TopRight or ResizeHandle.Right or ResizeHandle.BottomRight)
+            right = Math.Clamp(right + dx, left + minSize, _selectionPixelRect.Right);
+        if (_activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.Top or ResizeHandle.TopRight)
+            top = Math.Clamp(top + dy, _selectionPixelRect.Top, bottom - minSize);
+        if (_activeAnnResizeHandle is ResizeHandle.BottomLeft or ResizeHandle.Bottom or ResizeHandle.BottomRight)
+            bottom = Math.Clamp(bottom + dy, top + minSize, _selectionPixelRect.Bottom);
+
+        if (keepAspect && _activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.TopRight or ResizeHandle.BottomLeft or ResizeHandle.BottomRight)
+        {
+            double side = Math.Max(right - left, bottom - top);
+            if (_activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.BottomLeft)
+                left = Math.Max(_selectionPixelRect.Left, right - side);
+            else
+                right = Math.Min(_selectionPixelRect.Right, left + side);
+            if (_activeAnnResizeHandle is ResizeHandle.TopLeft or ResizeHandle.TopRight)
+                top = Math.Max(_selectionPixelRect.Top, bottom - side);
+            else
+                bottom = Math.Min(_selectionPixelRect.Bottom, top + side);
+        }
+
+        _selectedTextItem.StartPoint = new Point(left, top);
+        _selectedTextItem.EndPoint = new Point(right, bottom);
     }
 
     private AnnotationItem? HitTestSelectableAnnotation(Point pxPos)
@@ -1992,47 +2425,60 @@ public partial class CaptureOverlayWindow : Window
         if (item == null)
         {
             TextSelectionBox.Visibility = Visibility.Collapsed;
+        AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
+            AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
             return;
         }
 
-        Rect bounds;
-        if (item.Tool == AnnotationTool.Text)
-        {
-            if (string.IsNullOrWhiteSpace(item.Text))
-            {
-                TextSelectionBox.Visibility = Visibility.Collapsed;
-                return;
-            }
-            bounds = ImageRedactionEngine.MeasureTextAnnotationBounds(item);
-        }
-        else if (item.Tool == AnnotationTool.StepNumber)
-        {
-            double r = 16 * _dpiScaleX;
-            bounds = new Rect(item.StartPoint.X - r, item.StartPoint.Y - r, r * 2, r * 2);
-        }
-        else if (item.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.Arrow or AnnotationTool.SolidBlock)
-        {
-            bounds = item.GetNormalizedRect();
-        }
-        else
-        {
-            TextSelectionBox.Visibility = Visibility.Collapsed;
-            return;
-        }
-
+        Rect bounds = GetAnnotationBounds(item);
         if (bounds.IsEmpty)
         {
             TextSelectionBox.Visibility = Visibility.Collapsed;
+        AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
+            AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
             return;
         }
 
         Rect dip = PixelToDip(bounds);
         dip.Inflate(4, 3);
-        Canvas.SetLeft(TextSelectionBox, Math.Round(dip.X));
-        Canvas.SetTop(TextSelectionBox, Math.Round(dip.Y));
-        TextSelectionBox.Width = Math.Max(8, Math.Round(dip.Width));
-        TextSelectionBox.Height = Math.Max(8, Math.Round(dip.Height));
+        double bx = Math.Round(dip.X);
+        double by = Math.Round(dip.Y);
+        double bw = Math.Max(8, Math.Round(dip.Width));
+        double bh = Math.Max(8, Math.Round(dip.Height));
+        Canvas.SetLeft(TextSelectionBox, bx);
+        Canvas.SetTop(TextSelectionBox, by);
+        TextSelectionBox.Width = bw;
+        TextSelectionBox.Height = bh;
         TextSelectionBox.Visibility = Visibility.Visible;
+
+        bool showHandles = item.Tool is AnnotationTool.Rectangle or AnnotationTool.Ellipse or AnnotationTool.SolidBlock or AnnotationTool.Text;
+        if (!showHandles)
+        {
+            AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        AnnotationHandlesLayer.Visibility = Visibility.Visible;
+        bool isText = item.Tool == AnnotationTool.Text;
+        PlaceHandle(AnnHandleTL, bx, by);
+        PlaceHandle(AnnHandleTR, bx + bw, by);
+        PlaceHandle(AnnHandleR, bx + bw, by + bh / 2);
+        PlaceHandle(AnnHandleBR, bx + bw, by + bh);
+        PlaceHandle(AnnHandleBL, bx, by + bh);
+        PlaceHandle(AnnHandleL, bx, by + bh / 2);
+        AnnHandleT.Visibility = isText ? Visibility.Collapsed : Visibility.Visible;
+        AnnHandleB.Visibility = isText ? Visibility.Collapsed : Visibility.Visible;
+        if (!isText)
+        {
+            PlaceHandle(AnnHandleT, bx + bw / 2, by);
+            PlaceHandle(AnnHandleB, bx + bw / 2, by + bh);
+        }
+    }
+
+    private static void PlaceHandle(FrameworkElement handle, double centerX, double centerY)
+    {
+        Canvas.SetLeft(handle, Math.Round(centerX - handle.Width / 2));
+        Canvas.SetTop(handle, Math.Round(centerY - handle.Height / 2));
     }
 
     private void BeginInlineText(Point pxPos)
@@ -2043,6 +2489,11 @@ public partial class CaptureOverlayWindow : Window
         InlineTextBox.Text = string.Empty;
         InlineTextBox.FontSize = 14 + _currentStrokeThickness * 1.6;
         InlineTextBox.Foreground = CreateFrozenBrush(_currentColor);
+        InlineTextBox.Background = TextBgCheck.IsChecked == true
+            ? CreateFrozenBrush(Color.FromArgb(196, 15, 23, 42))
+            : Brushes.Transparent;
+        InlineTextBox.ClearValue(WidthProperty);
+        InlineTextBox.MaxWidth = Math.Max(120, (_selectionPixelRect.Right - pxPos.X) / _dpiScaleX - 6);
 
         Canvas.SetLeft(InlineTextBox, pxPos.X / _dpiScaleX);
         Canvas.SetTop(InlineTextBox, pxPos.Y / _dpiScaleY);
@@ -2055,10 +2506,25 @@ public partial class CaptureOverlayWindow : Window
         _editingTextItem = item;
         _selectedTextItem = item;
         TextSelectionBox.Visibility = Visibility.Collapsed;
+        AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
+        AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
         _pendingTextPixel = item.StartPoint;
         InlineTextBox.Text = item.Text ?? string.Empty;
         InlineTextBox.FontSize = Math.Max(10, item.FontSize / _dpiScaleX);
         InlineTextBox.Foreground = CreateFrozenBrush(item.StrokeColor);
+        TextBgCheck.IsChecked = item.TextHasBackground;
+        InlineTextBox.Background = item.TextHasBackground
+            ? CreateFrozenBrush(Color.FromArgb(196, 15, 23, 42))
+            : Brushes.Transparent;
+        if (item.TextBoxWidth > 0)
+        {
+            InlineTextBox.Width = Math.Max(36, item.TextBoxWidth / _dpiScaleX + 14);
+        }
+        else
+        {
+            InlineTextBox.ClearValue(WidthProperty);
+        }
+        InlineTextBox.MaxWidth = Math.Max(120, (_selectionPixelRect.Right - item.StartPoint.X) / _dpiScaleX - 6);
 
         Canvas.SetLeft(InlineTextBox, item.StartPoint.X / _dpiScaleX);
         Canvas.SetTop(InlineTextBox, item.StartPoint.Y / _dpiScaleY);
@@ -2071,7 +2537,8 @@ public partial class CaptureOverlayWindow : Window
     private void CommitInlineText()
     {
         if (InlineTextBox.Visibility != Visibility.Visible) return;
-        string text = InlineTextBox.Text;
+        string text = InlineTextBox.Text.TrimEnd('\r', '\n');
+        bool hasBg = TextBgCheck.IsChecked == true;
         InlineTextBox.Visibility = Visibility.Collapsed;
 
         if (_editingTextItem != null)
@@ -2080,6 +2547,7 @@ public partial class CaptureOverlayWindow : Window
             _editingTextItem = null;
             string? oldText = edited.Text;
             double oldSize = edited.FontSize;
+            bool oldBg = edited.TextHasBackground;
             if (string.IsNullOrWhiteSpace(text))
             {
                 int idx = _annotations.IndexOf(edited);
@@ -2097,11 +2565,12 @@ public partial class CaptureOverlayWindow : Window
                 double newSize = InlineTextBox.FontSize * _dpiScaleX;
                 edited.Text = text;
                 edited.FontSize = newSize;
-                if (oldText != text || Math.Abs(oldSize - newSize) > 0.1)
+                edited.TextHasBackground = hasBg;
+                if (oldText != text || Math.Abs(oldSize - newSize) > 0.1 || oldBg != hasBg)
                 {
                     PushUndo(
-                        () => { edited.Text = oldText; edited.FontSize = oldSize; SelectTextAnnotation(edited); _annotationLayer.InvalidateVisual(); },
-                        () => { edited.Text = text; edited.FontSize = newSize; SelectTextAnnotation(edited); _annotationLayer.InvalidateVisual(); });
+                        () => { edited.Text = oldText ?? string.Empty; edited.FontSize = oldSize; edited.TextHasBackground = oldBg; SelectTextAnnotation(edited); _annotationLayer.InvalidateVisual(); },
+                        () => { edited.Text = text; edited.FontSize = newSize; edited.TextHasBackground = hasBg; SelectTextAnnotation(edited); _annotationLayer.InvalidateVisual(); });
                 }
                 SelectTextAnnotation(edited);
             }
@@ -2118,6 +2587,7 @@ public partial class CaptureOverlayWindow : Window
                 StartPoint = _pendingTextPixel,
                 EndPoint = _pendingTextPixel,
                 FontSize = InlineTextBox.FontSize * _dpiScaleX,
+                TextHasBackground = hasBg,
                 Text = text
             };
             CommitAddAnnotation(created);
@@ -2127,7 +2597,7 @@ public partial class CaptureOverlayWindow : Window
 
     private void InlineTextBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter)
+        if (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             CommitInlineText();
             e.Handled = true;
@@ -2191,6 +2661,7 @@ public partial class CaptureOverlayWindow : Window
         ResizeHandlesLayer.Visibility = Visibility.Collapsed;
         SmartHoverRect.Visibility = Visibility.Collapsed;
         TextSelectionBox.Visibility = Visibility.Collapsed;
+        AnnotationHandlesLayer.Visibility = Visibility.Collapsed;
         HoverElementBadge.Visibility = Visibility.Collapsed;
         WindowHoverBorder.Visibility = Visibility.Collapsed;
         SizeBadge.Visibility = Visibility.Collapsed;
@@ -2223,17 +2694,17 @@ public partial class CaptureOverlayWindow : Window
             _ => 0
         };
 
-        // 选区边框改为醒目的亮蓝色录制框，并向外扩 3px 避免遮挡录制像素
-        double selDipX = _selectionPixelRect.X / _dpiScaleX;
-        double selDipY = _selectionPixelRect.Y / _dpiScaleY;
-        double selDipW = _selectionPixelRect.Width / _dpiScaleX;
-        double selDipH = _selectionPixelRect.Height / _dpiScaleY;
-        Canvas.SetLeft(SelectionBorder, selDipX - 3);
-        Canvas.SetTop(SelectionBorder, selDipY - 3);
-        SelectionBorder.Width = selDipW + 6;
-        SelectionBorder.Height = selDipH + 6;
+        // 选区边框改为醒目的亮蓝色录制框，并向外扩到物理像素边界避免遮挡录制像素
+        double ringPx = Math.Max(1, Math.Round(3 * _dpiScaleX));
+        Rect selDip = SnapRect(PixelToDip(_selectionPixelRect));
+        double ringDipX = ringPx / _dpiScaleX;
+        double ringDipY = ringPx / _dpiScaleY;
+        Canvas.SetLeft(SelectionBorder, selDip.X - ringDipX);
+        Canvas.SetTop(SelectionBorder, selDip.Y - ringDipY);
+        SelectionBorder.Width = selDip.Width + ringDipX * 2;
+        SelectionBorder.Height = selDip.Height + ringDipY * 2;
         SelectionBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0, 120, 212));
-        SelectionBorder.BorderThickness = new Thickness(3);
+        SelectionBorder.BorderThickness = new Thickness(Math.Max(1, Math.Round(3 * _dpiScaleX)) / _dpiScaleX);
         SelectionBorder.IsHitTestVisible = false;
 
         // 先强制重新布局，确保获取到折叠常规按钮后的真实录屏条宽度
@@ -2243,15 +2714,15 @@ public partial class CaptureOverlayWindow : Window
         double tbH = MainToolbarBorder.ActualHeight > 10 ? MainToolbarBorder.ActualHeight : ToolbarContainer.DesiredSize.Height;
 
         // 水平居中对齐所框选区域（不超出屏幕边界），垂直显示在框选区域正下方
-        double targetLeft = Math.Clamp(selDipX + (selDipW - tbW) * 0.5, 8, Math.Max(8, Width - tbW - 8));
-        double belowTop = selDipY + selDipH + 8;
-        double aboveTop = selDipY - tbH - 8;
+        double targetLeft = Math.Clamp(selDip.X + (selDip.Width - tbW) * 0.5, 8, Math.Max(8, Width - tbW - 8));
+        double belowTop = selDip.Y + selDip.Height + 8;
+        double aboveTop = selDip.Y - tbH - 8;
         double targetTop = (belowTop + tbH <= Height - 8)
             ? belowTop
             : (aboveTop >= 8 ? aboveTop : Math.Max(8, Height - tbH - 8));
 
-        Canvas.SetLeft(ToolbarContainer, Math.Round(targetLeft));
-        Canvas.SetTop(ToolbarContainer, Math.Round(targetTop));
+        Canvas.SetLeft(ToolbarContainer, SnapX(targetLeft));
+        Canvas.SetTop(ToolbarContainer, SnapY(targetTop));
 
         ToolbarContainer.UpdateLayout();
         IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
@@ -2284,8 +2755,9 @@ public partial class CaptureOverlayWindow : Window
         int sy = (int)Math.Round(_selectionPixelRect.Y);
         int sw = (int)Math.Round(_selectionPixelRect.Width);
         int sh = (int)Math.Round(_selectionPixelRect.Height);
+        int ringPx = Math.Max(1, (int)Math.Round(3 * _dpiScaleX));
 
-        IntPtr outerBorderRgn = Win32Native.CreateRectRgn(sx - 3, sy - 3, sx + sw + 3, sy + sh + 3);
+        IntPtr outerBorderRgn = Win32Native.CreateRectRgn(sx - ringPx, sy - ringPx, sx + sw + ringPx, sy + sh + ringPx);
         IntPtr innerHoleRgn = Win32Native.CreateRectRgn(sx, sy, sx + sw, sy + sh);
         IntPtr borderRingRgn = Win32Native.CreateRectRgn(0, 0, 0, 0);
         Win32Native.CombineRgn(borderRingRgn, outerBorderRgn, innerHoleRgn, Win32Native.RGN_DIFF);
@@ -2297,9 +2769,10 @@ public partial class CaptureOverlayWindow : Window
         int tbY = (int)Math.Floor(tbOrigin.Y * _dpiScaleY);
         int tbW = (int)Math.Ceiling(MainToolbarBorder.ActualWidth * _dpiScaleX);
         int tbH = (int)Math.Ceiling(MainToolbarBorder.ActualHeight * _dpiScaleY);
-        int rx = Math.Max(4, (int)Math.Round(12 * _dpiScaleX));
-        int ry = Math.Max(4, (int)Math.Round(12 * _dpiScaleY));
+        int rx = 8;
+        int ry = 8;
 
+        // 区域边界与工具栏实际像素边界对齐（4 物理像素圆角对应椭圆直径 8）
         IntPtr toolbarRgn = Win32Native.CreateRoundRectRgn(tbX, tbY, tbX + tbW + 1, tbY + tbH + 1, rx, ry);
         IntPtr combinedRgn = Win32Native.CreateRectRgn(0, 0, 0, 0);
         Win32Native.CombineRgn(combinedRgn, borderRingRgn, toolbarRgn, Win32Native.RGN_OR);
@@ -2504,8 +2977,8 @@ public partial class CaptureOverlayWindow : Window
         RebuildWindowListItems();
         WindowListPanel.Visibility = Visibility.Visible;
         WindowListPanel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(WindowListPanel, 24);
-        Canvas.SetTop(WindowListPanel, Math.Max(24, (Height - WindowListPanel.DesiredSize.Height) / 2.0));
+        Canvas.SetLeft(WindowListPanel, SnapX(24));
+        Canvas.SetTop(WindowListPanel, SnapY(Math.Max(24, (Height - WindowListPanel.DesiredSize.Height) / 2.0)));
 
         _ = Task.Run(() => WindowService.EnumerateTopLevelWindows(loadIcons: true)).ContinueWith(t =>
         {
@@ -3054,8 +3527,8 @@ public partial class CaptureOverlayWindow : Window
         double top = tbTop + ToolbarContainer.ActualHeight + 6 + popH <= Height - 8
             ? Math.Round(tbTop + ToolbarContainer.ActualHeight + 6)
             : Math.Max(8, Math.Round(tbTop - popH - 6));
-        Canvas.SetLeft(HistoryPopup, left);
-        Canvas.SetTop(HistoryPopup, top);
+        Canvas.SetLeft(HistoryPopup, SnapX(left));
+        Canvas.SetTop(HistoryPopup, SnapY(top));
         HistoryPopup.Visibility = Visibility.Visible;
     }
 
