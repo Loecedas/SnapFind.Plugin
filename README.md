@@ -25,6 +25,15 @@ pwsh -NoProfile -File .\scripts\Build-Plugin.ps1 -ProjectDir .\SnapFind.Plugin.T
 
 推送代码到 `main` 分支后，GitHub Actions 会自动检测发生变更的插件进行增量打包，并将新包更新到唯一常驻 Release（`latest`）中，同时自动刷新插件列表与校验文件。
 
+## 发布说明约定
+
+每个插件目录下的 `CHANGELOG.md` 是发布说明的唯一来源：
+
+- 第一条就是最新已发布版本，格式 `## [1.1.1] - 2026-12-06`，倒序往下排；
+- 小节分类用 `### 新增` / `### 变更` / `### 修复` / `### 优化`；
+- 改代码时**同一次提交**里把 `plugin.json` 的 `version` 改掉并新增对应版本段；
+- 缺少与 `version` 一致的段落时构建会直接失败。
+
 ## 开发与提交新插件
 
 在仓库根目录执行脚手架脚本即可一键生成标准目录结构的插件工程：
@@ -40,6 +49,7 @@ SnapFind.Plugin.<Name>/
 ├── SnapFind.Plugin.<Name>.csproj   # 目标框架 net8.0-windows10.0.19041.0
 ├── plugin.json                     # 必填字段：id / name / version / apiVersion / entry / entryType
 ├── README.md                       # 插件简介、元信息、主要功能与打包说明
+├── CHANGELOG.md                    # 发布说明来源，按版本记录变更
 ├── Plugin.cs                       # 插件入口（实现 IPlugin 等契约）
 ├── *.cs / *.xaml                   # 业务源码与界面文件
 └── tests/                          # 可选：单元测试目录

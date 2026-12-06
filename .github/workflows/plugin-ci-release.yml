@@ -1,4 +1,4 @@
-name: Plugin CI & Incremental Release
+name: Plugin CI & Release
 
 on:
   pull_request:
@@ -13,11 +13,16 @@ on:
         default: ""
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   detect-plugins:
     runs-on: windows-latest
+    timeout-minutes: 10
     outputs:
       plugins: ${{ steps.detect.outputs.plugins }}
       has_plugins: ${{ steps.detect.outputs.has_plugins }}
@@ -25,46 +30,53 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Detect changed or target plugins
         id: detect
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          INPUT_DIR: ${{ inputs.plugin_dir }}
         run: |
           $allPlugins = Get-ChildItem -Directory | Where-Object {
               (Test-Path (Join-Path $_.FullName "plugin.json")) -and
               (Get-ChildItem -Path $_.FullName -Filter *.csproj -File | Select-Object -First 1)
           } | Select-Object -ExpandProperty Name
+          if ($allPlugins.Count -eq 0) { Write-Error "仓库中未找到任何插件目录"; exit 1 }
 
-          $targets = @()
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-              $inputDir = "${{ inputs.plugin_dir }}".Trim()
-              if ($inputDir) {
-                  if ($allPlugins -contains $inputDir) { $targets = @($inputDir) }
-                  else { Write-Error "未找到插件目录: $inputDir"; exit 1 }
-              } else {
-                  $targets = @($allPlugins)
+          # 仅 shared/ 进入产物，scripts/模板/CI 等路径无需重建
+          $changed = @()
+          if ($env:EVENT_NAME -eq "workflow_dispatch") {
+              $inputDir = ([string]$env:INPUT_DIR).Trim()
+              $targets = if ($inputDir) { @($inputDir) } else { @($allPlugins) }
+              if (@($targets | Where-Object { $allPlugins -notcontains $_ }).Count -gt 0) {
+                  Write-Error "未找到插件目录: $inputDir"
+                  exit 1
               }
           } else {
-              $baseRef = if ("${{ github.event_name }}" -eq "pull_request") {
-                  "origin/${{ github.base_ref }}"
+              if ($env:EVENT_NAME -eq "pull_request") {
+                  git fetch origin "$env:BASE_REF" --depth=1
+                  $baseRef = "origin/$env:BASE_REF"
               } else {
-                  "${{ github.event.before }}"
+                  $baseRef = $env:BEFORE_SHA
               }
 
-              if (-not $baseRef -or $baseRef -match '^0+$') {
+              $diffOk = $false
+              if ($baseRef -and $baseRef -notmatch '^0+$') {
+                  $changed = @(git diff --name-only $baseRef HEAD 2>$null)
+                  $diffOk = ($LASTEXITCODE -eq 0)
+              }
+              if (-not $diffOk) {
+                  Write-Warning "缺少可比对的基准提交，回退为全量打包"
+                  $targets = @($allPlugins)
+              } elseif ($changed | Where-Object { $_ -like "shared/*" }) {
                   $targets = @($allPlugins)
               } else {
-                  if ("${{ github.event_name }}" -eq "pull_request") {
-                      git fetch origin "${{ github.base_ref }}" --depth=1
-                  }
-                  $changed = @(git diff --name-only $baseRef HEAD)
-                  if ($changed | Where-Object { $_ -like "shared/*" -or $_ -like "scripts/*" -or $_ -like ".github/workflows/*" }) {
-                      $targets = @($allPlugins)
-                  } else {
-                      $changedTop = $changed | ForEach-Object { ($_ -split '/')[0] } | Select-Object -Unique
-                      $targets = @($allPlugins | Where-Object { $changedTop -contains $_ })
-                  }
+                  $changedTop = $changed | ForEach-Object { ($_ -split '/')[0] } | Select-Object -Unique
+                  $targets = @($allPlugins | Where-Object { $changedTop -contains $_ })
               }
           }
 
@@ -78,6 +90,7 @@ jobs:
     needs: detect-plugins
     if: needs.detect-plugins.outputs.has_plugins == 'true'
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -91,15 +104,36 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Validate plugin.json
+      - name: Validate manifest and changelog
         shell: pwsh
         run: |
-          $manifest = Get-Content "${{ matrix.plugin }}/plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          $dir = "${{ matrix.plugin }}"
+          $manifest = Get-Content "$dir/plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+
           foreach ($key in @("id", "name", "version", "entry", "entryType")) {
               if (-not $manifest.$key) {
                   Write-Error "plugin.json 缺少必填字段: $key"
                   exit 1
               }
+          }
+          if ($manifest.version -notmatch '^\d+\.\d+\.\d+$') {
+              Write-Error "version 需为 x.y.z 格式，当前为 $($manifest.version)"
+              exit 1
+          }
+          if ($manifest.id -ne $dir) {
+              Write-Error "plugin.json 的 id（$($manifest.id)）需与目录名（$dir）一致"
+              exit 1
+          }
+
+          $changelog = Join-Path $dir "CHANGELOG.md"
+          if (-not (Test-Path $changelog)) {
+              Write-Error "缺少 CHANGELOG.md：$changelog"
+              exit 1
+          }
+          $pattern = '^##\s+\[?' + [regex]::Escape($manifest.version) + '\]?(\s|$)'
+          if (-not (Select-String -Path $changelog -Pattern $pattern -Quiet)) {
+              Write-Error "CHANGELOG.md 缺少 v$($manifest.version) 段落，请补充：## [$($manifest.version)] - YYYY-MM-DD"
+              exit 1
           }
 
       - name: Build and package plugin
@@ -112,6 +146,14 @@ jobs:
           $zipPath = Join-Path $outDir $zipName
 
           pwsh -NoProfile -File scripts/Build-Plugin.ps1 -ProjectDir "${{ matrix.plugin }}" -ZipPath $zipPath
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "打包失败：${{ matrix.plugin }}"
+              exit 1
+          }
+          if (-not (Test-Path -LiteralPath $zipPath)) {
+              Write-Error "未生成安装包：$zipPath"
+              exit 1
+          }
 
       - name: Upload built zip artifact
         uses: actions/upload-artifact@v4
@@ -124,9 +166,14 @@ jobs:
     needs: [detect-plugins, build-plugins]
     if: github.event_name != 'pull_request' && needs.detect-plugins.outputs.has_plugins == 'true'
     runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download built plugin zips
         uses: actions/download-artifact@v4
@@ -135,26 +182,34 @@ jobs:
           path: ${{ runner.temp }}/release-zips
           merge-multiple: true
 
-      - name: Update rolling 'latest' release incrementally
+      - name: Update rolling 'latest' release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATED_PLUGINS: ${{ needs.detect-plugins.outputs.plugins }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $updated = @(ConvertFrom-Json '${{ needs.detect-plugins.outputs.plugins }}')
-          $repoUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
-          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
-          pwsh -NoProfile -File scripts/Generate-ReleaseNotes.ps1 `
-            -RepoRoot "." `
-            -OutputPath $notesPath `
-            -RepoUrl $repoUrl `
-            -UpdatedPlugins ($updated -join ",")
 
-          # 更新 latest tag 指向当前提交
+          $repoUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
+          $updated = @(ConvertFrom-Json $env:UPDATED_PLUGINS)
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+
+          pwsh -NoProfile -File scripts/Generate-ReleaseNotes.ps1 `
+              -RepoRoot "." `
+              -OutputPath $notesPath `
+              -RepoUrl $repoUrl `
+              -UpdatedPlugins ($updated -join ",")
+          if ($LASTEXITCODE -ne 0) { Write-Error "生成 Release 说明失败"; exit 1 }
+
+          # tag 先对齐到当前提交，release 不存在时直接复用该 tag
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f latest "$env:GITHUB_SHA"
-          git push -f origin latest
+          git push -f origin "refs/tags/latest"
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "推送 latest tag 失败"
+              exit 1
+          }
 
           $zips = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "release-zips") -Filter *.zip -File)
           if ($zips.Count -eq 0) {
@@ -163,40 +218,46 @@ jobs:
           }
 
           $releaseExists = $false
-          try {
-              gh release view latest --json tagName | Out-Null
-              if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
-          } catch {
-              $releaseExists = $false
-          }
+          gh release view latest --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { $releaseExists = $true }
 
           $title = "SnapFind 扩展插件"
           if (-not $releaseExists) {
-              $zipPaths = $zips | ForEach-Object { $_.FullName }
-              gh release create latest @zipPaths --title $title --notes-file $notesPath --latest
+              Write-Host "未找到 latest Release，创建中…"
+              gh release create latest --title $title --notes-file $notesPath --latest
+              if ($LASTEXITCODE -ne 0) { Write-Error "创建 latest Release 失败"; exit 1 }
           } else {
+              # 只替换本次更新插件的旧包；已从仓库移除的插件一并清理
               $existingAssets = @(gh release view latest --json assets --jq '.assets[].name')
-              foreach ($zip in $zips) {
-                  if ($zip.Name -match '^(.+)_v[^_]+\.zip$') {
-                      $pluginId = $Matches[1]
-                      $oldAssets = $existingAssets | Where-Object { $_ -like "${pluginId}_v*.zip" }
-                      foreach ($old in $oldAssets) {
-                          Write-Host "清理旧版本附件: $old"
-                          gh release delete-asset latest $old --yes
-                      }
+              $knownIds = @(Get-ChildItem -Directory | ForEach-Object {
+                  $manifestPath = Join-Path $_.FullName "plugin.json"
+                  if (Test-Path $manifestPath) { (Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).id }
+              })
+
+              foreach ($asset in $existingAssets) {
+                  if ($asset -notmatch '^(.+)_v[^_]+\.zip$') { continue }
+                  $assetId = $Matches[1]
+                  $isUpdated = @($zips.Name | Where-Object { $_ -like "$($assetId)_v*" }).Count -gt 0
+                  if ($isUpdated -or $knownIds -notcontains $assetId) {
+                      Write-Host "清理旧附件: $asset"
+                      gh release delete-asset latest $asset --yes
                   }
               }
-
-              $zipPaths = $zips | ForEach-Object { $_.FullName }
-              gh release upload latest @zipPaths --clobber
-              gh release edit latest --title $title --notes-file $notesPath --latest
           }
 
-          # 基于 latest 中所有插件压缩包生成最新的 SHA256SUMS.txt
+          $zipPaths = $zips | ForEach-Object { $_.FullName }
+          gh release upload latest @zipPaths --clobber
+          if ($LASTEXITCODE -ne 0) { Write-Error "上传插件包失败"; exit 1 }
+
+          # 基于 latest 中当前所有插件包重算校验文件
           $sumDir = Join-Path $env:RUNNER_TEMP "checksum-zips"
           if (Test-Path -LiteralPath $sumDir) { Remove-Item -LiteralPath $sumDir -Recurse -Force }
           New-Item -ItemType Directory -Path $sumDir -Force | Out-Null
-          gh release download latest --pattern "*.zip" --dir $sumDir
+          gh release download latest --pattern "*.zip" --dir $sumDir --clobber
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "下载 latest 现有安装包失败"
+              exit 1
+          }
           $sumLines = Get-ChildItem -LiteralPath $sumDir -Filter *.zip -File | Sort-Object Name | ForEach-Object {
               $h = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
               "$h  $($_.Name)"
@@ -204,3 +265,14 @@ jobs:
           $sumPath = Join-Path $sumDir "SHA256SUMS.txt"
           Set-Content -LiteralPath $sumPath -Value (($sumLines -join "`n") + "`n") -Encoding UTF8 -NoNewline
           gh release upload latest $sumPath --clobber
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "上传 SHA256SUMS.txt 失败"
+              exit 1
+          }
+
+          gh release edit latest --title $title --notes-file $notesPath --latest
+          if ($LASTEXITCODE -ne 0) {
+              Write-Error "更新 Release 说明失败"
+              exit 1
+          }
+          Write-Host "已更新 latest Release：$repoUrl/releases/tag/latest"
