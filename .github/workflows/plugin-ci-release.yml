@@ -28,7 +28,7 @@ jobs:
       has_plugins: ${{ steps.detect.outputs.has_plugins }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -97,10 +97,10 @@ jobs:
         plugin: ${{ fromJson(needs.detect-plugins.outputs.plugins) }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
 
@@ -156,7 +156,7 @@ jobs:
           }
 
       - name: Upload built zip artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: plugin-zip-${{ matrix.plugin }}
           path: ${{ runner.temp }}/plugin-zips/*.zip
@@ -171,12 +171,12 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Download built plugin zips
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: plugin-zip-*
           path: ${{ runner.temp }}/release-zips
