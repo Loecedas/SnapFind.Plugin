@@ -2,7 +2,7 @@
   "id": "SnapFind.Plugin.Translation",
   "name": "智能翻译",
   "nameEn": "Smart Translate",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "联网双引擎翻译助手：支持识别结果就地翻译、划词气泡与独立翻译窗。",
   "descriptionEn": "Dual-engine online translator: inline result translation, selection bubble, and standalone window.",
   "author": "SnapFind Community",

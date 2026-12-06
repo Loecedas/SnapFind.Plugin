@@ -8,9 +8,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AssemblyName>SnapFind.Plugin.Translation</AssemblyName>
     <RootNamespace>SnapFind.Plugin.Translation</RootNamespace>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <Version>1.1.1</Version>
+    <AssemblyVersion>1.1.1.0</AssemblyVersion>
+    <FileVersion>1.1.1.0</FileVersion>
     <Description>Translation plugin for SnapFind: Bilibili Index-Translate and Microsoft Edge.</Description>
   </PropertyGroup>
 
