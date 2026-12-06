@@ -131,6 +131,21 @@ internal static class Win32Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
 
+    public const int RGN_OR = 2;
+    public const int RGN_DIFF = 4;
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
+
+    [DllImport("gdi32.dll")]
+    public static extern int CombineRgn(IntPtr hrgnDest, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int fnCombineMode);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
@@ -311,6 +326,53 @@ public static class ScreenCaptureService
     {
         var (_, pixels, _) = CaptureRegionBgra32(x, y, width, height);
         return pixels;
+    }
+
+    public static void CaptureRegionPixelsInto(int x, int y, int width, int height, byte[] destination)
+    {
+        IntPtr screenDc = Win32Native.GetDC(IntPtr.Zero);
+        if (screenDc == IntPtr.Zero)
+            throw new InvalidOperationException("Failed to acquire desktop DC.");
+
+        IntPtr memDc = IntPtr.Zero;
+        IntPtr hBitmap = IntPtr.Zero;
+        IntPtr oldObj = IntPtr.Zero;
+
+        try
+        {
+            memDc = Win32Native.CreateCompatibleDC(screenDc);
+            hBitmap = Win32Native.CreateCompatibleBitmap(screenDc, width, height);
+            oldObj = Win32Native.SelectObject(memDc, hBitmap);
+
+            Win32Native.BitBlt(
+                memDc, 0, 0, width, height,
+                screenDc, x, y,
+                Win32Native.SRCCOPY | Win32Native.CAPTUREBLT);
+
+            var bmi = new Win32Native.BITMAPINFO
+            {
+                bmiHeader = new Win32Native.BITMAPINFOHEADER
+                {
+                    biSize = (uint)Marshal.SizeOf<Win32Native.BITMAPINFOHEADER>(),
+                    biWidth = width,
+                    biHeight = -height,
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = 0
+                }
+            };
+
+            Win32Native.GetDIBits(memDc, hBitmap, 0, (uint)height, destination, ref bmi, 0);
+            for (int i = 3; i < destination.Length; i += 4)
+                destination[i] = 255;
+        }
+        finally
+        {
+            if (oldObj != IntPtr.Zero && memDc != IntPtr.Zero) Win32Native.SelectObject(memDc, oldObj);
+            if (hBitmap != IntPtr.Zero) Win32Native.DeleteObject(hBitmap);
+            if (memDc != IntPtr.Zero) Win32Native.DeleteDC(memDc);
+            Win32Native.ReleaseDC(IntPtr.Zero, screenDc);
+        }
     }
 
     internal static (BitmapSource Bitmap, byte[] Pixels, int Stride) CaptureRegionBgra32(int x, int y, int width, int height)

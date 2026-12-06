@@ -2,9 +2,9 @@
   "id": "SnapFind.Plugin.SnapStudio",
   "name": "截图工坊",
   "nameEn": "SnapStudio",
-  "version": "1.0.1",
-  "description": "离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。",
-  "descriptionEn": "Offline capture, annotation, and pinning studio with window detection, smart redaction, and host OCR.",
+  "version": "1.1.1",
+  "description": "离线截图、多图拼图、录屏（MP4/MP3/GIF）与标注钉屏工具。",
+  "descriptionEn": "Offline screenshot, collage, screen recording (MP4/MP3/GIF), annotation, and pinning studio.",
   "author": "SnapFind Community",
   "apiVersion": 2,
   "entry": "SnapFind.Plugin.SnapStudio.dll",
@@ -90,6 +90,45 @@
           "type": "bool",
           "label": "双击选区自动复制到剪贴板并完成截图",
           "labelEn": "Double-click selection to copy and finish",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "exportGroup",
+      "type": "group",
+      "label": "导出画质与录屏设置",
+      "labelEn": "Export quality & screen recording",
+      "items": [
+        {
+          "key": "imageQualityPreset",
+          "type": "enum",
+          "label": "截图照片默认画质",
+          "labelEn": "Default image quality",
+          "values": ["lossless", "high", "medium", "low"],
+          "default": "lossless"
+        },
+        {
+          "key": "videoFormat",
+          "type": "enum",
+          "label": "录屏默认保存格式",
+          "labelEn": "Default recording format",
+          "values": ["mp4", "mp3", "gif"],
+          "default": "mp4"
+        },
+        {
+          "key": "videoQualityPreset",
+          "type": "enum",
+          "label": "录屏默认画质",
+          "labelEn": "Default recording quality",
+          "values": ["high", "medium", "low"],
+          "default": "high"
+        },
+        {
+          "key": "recordSystemAudio",
+          "type": "bool",
+          "label": "录屏时采集系统声音（MP3 模式自动开启）",
+          "labelEn": "Capture system audio during recording",
           "default": true
         }
       ]

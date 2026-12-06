@@ -135,6 +135,14 @@ public partial class CaptureOverlayWindow : Window
     private bool _uiElementDetectActive = true;
     private bool _historySavedOnExit;
     private CaptureHistoryEntry? _pendingRestoreHistory;
+    private readonly Action<BitmapSource?>? _onCapturedCallback;
+    private bool _callbackInvoked;
+
+    private bool _isInlineRecording;
+    private bool _isInlineRecordPaused;
+    private bool _isInlineExporting;
+    private ScreenRecorderSession? _recSession;
+    private DispatcherTimer? _recUiTimer;
 
     private bool _isInitialized;
 
@@ -143,13 +151,16 @@ public partial class CaptureOverlayWindow : Window
         IHostServices? host,
         Action<BitmapSource, double, double, double?, double?> onPinRequested,
         Action<SnapStudioConfig> onConfigChanged,
-        CaptureHistoryEntry? initialHistory = null)
+        CaptureHistoryEntry? initialHistory = null,
+        Action<BitmapSource?>? onCapturedCallback = null,
+        string? captureBannerText = null)
     {
         _config = config ?? new SnapStudioConfig();
         _host = host;
         _onPinRequested = onPinRequested;
         _onConfigChanged = onConfigChanged;
         _pendingRestoreHistory = initialHistory;
+        _onCapturedCallback = onCapturedCallback;
 
         _mosaicBlockSize = Math.Clamp(_config.DefaultMosaicBlockSize, 4, 48);
         _gaussianRadius = Math.Clamp(_config.DefaultGaussianRadius, 2, 30);
@@ -169,6 +180,33 @@ public partial class CaptureOverlayWindow : Window
 
         MagnifierImage.Source = _magnifierBmp;
         MagnifierColorPreview.Background = _magnifierSwatchBrush;
+        if (!string.IsNullOrWhiteSpace(captureBannerText))
+        {
+            Loaded += (_, _) => ShowColorToast(captureBannerText);
+        }
+        if (_onCapturedCallback != null)
+        {
+            Closed += (_, _) =>
+            {
+                if (!_callbackInvoked)
+                {
+                    _callbackInvoked = true;
+                    _onCapturedCallback(null);
+                }
+            };
+        }
+        Closed += (_, _) =>
+        {
+            _recUiTimer?.Stop();
+            _recSession?.Dispose();
+            _recSession = null;
+            ScreenBackgroundImage.Source = null;
+            RedactedSelectionImage.Source = null;
+            _compositedScreenBitmap = null;
+            _annotations.Clear();
+            _undoStack.Clear();
+            _redoStack.Clear();
+        };
         _toastTimer.Tick += (_, _) =>
         {
             ColorCopyToast.Visibility = Visibility.Collapsed;
@@ -547,6 +585,7 @@ public partial class CaptureOverlayWindow : Window
             _toolbarManualPosition = new Point(nx, ny);
             Canvas.SetLeft(ToolbarContainer, Math.Round(nx));
             Canvas.SetTop(ToolbarContainer, Math.Round(ny));
+            if (_isInlineRecording) ApplyRecordingWindowRegion();
             return;
         }
 
@@ -2111,6 +2150,280 @@ public partial class CaptureOverlayWindow : Window
     private void CompleteButton_Click(object sender, RoutedEventArgs e) => CompleteAndCopy();
     private void CancelButton_Click(object sender, RoutedEventArgs e) => Close();
 
+    private void CollageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectionPixelRect.IsEmpty) return;
+        var finalBmp = BuildResultBitmap();
+        SaveCurrentToHistory("拼图");
+        _historySavedOnExit = true;
+        Close();
+
+        var win = new CollageWindow(_config, _onConfigChanged, _onPinRequested, finalBmp, _host);
+        win.Show();
+        win.Activate();
+    }
+
+    private void RecordButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isInlineRecording)
+        {
+            ToggleInlineRecordPause();
+            return;
+        }
+
+        if (_selectionPixelRect.IsEmpty || _selectionPixelRect.Width < 32 || _selectionPixelRect.Height < 32) return;
+
+        int physX = _snapshot.VirtualLeft + (int)Math.Round(_selectionPixelRect.X);
+        int physY = _snapshot.VirtualTop + (int)Math.Round(_selectionPixelRect.Y);
+        int physW = Math.Max(32, ((int)Math.Round(_selectionPixelRect.Width)) & ~1);
+        int physH = Math.Max(32, ((int)Math.Round(_selectionPixelRect.Height)) & ~1);
+
+        _isInlineRecording = true;
+        _isInlineRecordPaused = false;
+        _isInlineExporting = false;
+        Cursor = Cursors.Arrow;
+
+        // 隐藏截图遮罩与非录屏工具组，原工具条原地变形为录屏条
+        ScreenBackgroundImage.Visibility = Visibility.Collapsed;
+        MaskPath.Visibility = Visibility.Collapsed;
+        RedactedSelectionImage.Visibility = Visibility.Collapsed;
+        AnnotationLayerHost.Visibility = Visibility.Collapsed;
+        ResizeHandlesLayer.Visibility = Visibility.Collapsed;
+        SmartHoverRect.Visibility = Visibility.Collapsed;
+        TextSelectionBox.Visibility = Visibility.Collapsed;
+        HoverElementBadge.Visibility = Visibility.Collapsed;
+        WindowHoverBorder.Visibility = Visibility.Collapsed;
+        SizeBadge.Visibility = Visibility.Collapsed;
+        SmartHoverBadge.Visibility = Visibility.Collapsed;
+        MagnifierPanel.Visibility = Visibility.Collapsed;
+        PropertySubBar.Visibility = Visibility.Collapsed;
+
+        NormalToolsLeftPanel.Visibility = Visibility.Collapsed;
+        NormalToolsRightPanel.Visibility = Visibility.Collapsed;
+
+        RecTimerBadge.Visibility = Visibility.Visible;
+        RecTimerText.Text = "00:00";
+        RecIconIdle.Visibility = Visibility.Collapsed;
+        RecIconActive.Visibility = Visibility.Visible;
+        RecBtnText.Text = SnapStudioPlugin.L("录制中", "Recording");
+        BtnRecord.ToolTip = SnapStudioPlugin.L("点击暂停 / 继续录制 (Space)", "Click to pause / resume (Space)");
+        RecActionsPanel.Visibility = Visibility.Visible;
+        RecPauseText.Text = SnapStudioPlugin.L("停止录制", "Pause");
+
+        RecFormatCombo.SelectedIndex = SnapStudioConfig.NormalizeVideoFormat(_config.VideoFormat) switch
+        {
+            "mp3" => 1,
+            "gif" => 2,
+            _ => 0
+        };
+        RecQualityCombo.SelectedIndex = SnapStudioConfig.NormalizeVideoQuality(_config.VideoQualityPreset) switch
+        {
+            "medium" => 1,
+            "low" => 2,
+            _ => 0
+        };
+
+        // 选区边框改为醒目的亮蓝色录制框，并向外扩 3px 避免遮挡录制像素
+        double selDipX = _selectionPixelRect.X / _dpiScaleX;
+        double selDipY = _selectionPixelRect.Y / _dpiScaleY;
+        double selDipW = _selectionPixelRect.Width / _dpiScaleX;
+        double selDipH = _selectionPixelRect.Height / _dpiScaleY;
+        Canvas.SetLeft(SelectionBorder, selDipX - 3);
+        Canvas.SetTop(SelectionBorder, selDipY - 3);
+        SelectionBorder.Width = selDipW + 6;
+        SelectionBorder.Height = selDipH + 6;
+        SelectionBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0, 120, 212));
+        SelectionBorder.BorderThickness = new Thickness(3);
+        SelectionBorder.IsHitTestVisible = false;
+
+        // 先强制重新布局，确保获取到折叠常规按钮后的真实录屏条宽度
+        ToolbarContainer.InvalidateMeasure();
+        ToolbarContainer.UpdateLayout();
+        double tbW = MainToolbarBorder.ActualWidth > 10 ? MainToolbarBorder.ActualWidth : ToolbarContainer.DesiredSize.Width;
+        double tbH = MainToolbarBorder.ActualHeight > 10 ? MainToolbarBorder.ActualHeight : ToolbarContainer.DesiredSize.Height;
+
+        // 水平居中对齐所框选区域（不超出屏幕边界），垂直显示在框选区域正下方
+        double targetLeft = Math.Clamp(selDipX + (selDipW - tbW) * 0.5, 8, Math.Max(8, Width - tbW - 8));
+        double belowTop = selDipY + selDipH + 8;
+        double aboveTop = selDipY - tbH - 8;
+        double targetTop = (belowTop + tbH <= Height - 8)
+            ? belowTop
+            : (aboveTop >= 8 ? aboveTop : Math.Max(8, Height - tbH - 8));
+
+        Canvas.SetLeft(ToolbarContainer, Math.Round(targetLeft));
+        Canvas.SetTop(ToolbarContainer, Math.Round(targetTop));
+
+        ToolbarContainer.UpdateLayout();
+        IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        Win32Native.SetWindowDisplayAffinity(hwnd, Win32Native.WDA_EXCLUDEFROMCAPTURE);
+        ApplyRecordingWindowRegion();
+
+        // 始终以 30FPS + 系统声音采集，导出时再按用户所选的 MP4/MP3/GIF 与画质动态编码
+        var captureProfile = RecordingProfile.Create("mp4", "high");
+        _recSession = new ScreenRecorderSession(physX, physY, physW, physH, captureProfile, _config.RecordSystemAudio);
+        _recSession.Start();
+
+        _recUiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        _recUiTimer.Tick += (_, _) =>
+        {
+            if (_recSession != null && _isInlineRecording && !_isInlineRecordPaused)
+            {
+                RecTimerText.Text = $"{_recSession.Elapsed:mm\\:ss}";
+            }
+        };
+        _recUiTimer.Start();
+    }
+
+    private void ApplyRecordingWindowRegion()
+    {
+        if (!_isInlineRecording) return;
+        IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        int sx = (int)Math.Round(_selectionPixelRect.X);
+        int sy = (int)Math.Round(_selectionPixelRect.Y);
+        int sw = (int)Math.Round(_selectionPixelRect.Width);
+        int sh = (int)Math.Round(_selectionPixelRect.Height);
+
+        IntPtr outerBorderRgn = Win32Native.CreateRectRgn(sx - 3, sy - 3, sx + sw + 3, sy + sh + 3);
+        IntPtr innerHoleRgn = Win32Native.CreateRectRgn(sx, sy, sx + sw, sy + sh);
+        IntPtr borderRingRgn = Win32Native.CreateRectRgn(0, 0, 0, 0);
+        Win32Native.CombineRgn(borderRingRgn, outerBorderRgn, innerHoleRgn, Win32Native.RGN_DIFF);
+        Win32Native.DeleteObject(outerBorderRgn);
+        Win32Native.DeleteObject(innerHoleRgn);
+
+        Point tbOrigin = MainToolbarBorder.TranslatePoint(new Point(0, 0), RootCanvas);
+        int tbX = (int)Math.Floor(tbOrigin.X * _dpiScaleX);
+        int tbY = (int)Math.Floor(tbOrigin.Y * _dpiScaleY);
+        int tbW = (int)Math.Ceiling(MainToolbarBorder.ActualWidth * _dpiScaleX);
+        int tbH = (int)Math.Ceiling(MainToolbarBorder.ActualHeight * _dpiScaleY);
+        int rx = Math.Max(4, (int)Math.Round(12 * _dpiScaleX));
+        int ry = Math.Max(4, (int)Math.Round(12 * _dpiScaleY));
+
+        IntPtr toolbarRgn = Win32Native.CreateRoundRectRgn(tbX, tbY, tbX + tbW + 1, tbY + tbH + 1, rx, ry);
+        IntPtr combinedRgn = Win32Native.CreateRectRgn(0, 0, 0, 0);
+        Win32Native.CombineRgn(combinedRgn, borderRingRgn, toolbarRgn, Win32Native.RGN_OR);
+        Win32Native.DeleteObject(borderRingRgn);
+        Win32Native.DeleteObject(toolbarRgn);
+
+        // SetWindowRgn 接管 combinedRgn 所有权，无需手动 DeleteObject(combinedRgn)
+        Win32Native.SetWindowRgn(hwnd, combinedRgn, true);
+    }
+
+    private string GetSelectedRecFormat() => RecFormatCombo.SelectedIndex switch
+    {
+        1 => "mp3",
+        2 => "gif",
+        _ => "mp4"
+    };
+
+    private string GetSelectedRecQuality() => RecQualityCombo.SelectedIndex switch
+    {
+        1 => "medium",
+        2 => "low",
+        _ => "high"
+    };
+
+    private void RecPauseButton_Click(object sender, RoutedEventArgs e) => ToggleInlineRecordPause();
+
+    private void ToggleInlineRecordPause()
+    {
+        if (!_isInlineRecording || _recSession == null || _isInlineExporting) return;
+        _isInlineRecordPaused = !_isInlineRecordPaused;
+        _recSession.TogglePause(_isInlineRecordPaused);
+
+        if (_isInlineRecordPaused)
+        {
+            _recUiTimer?.Stop();
+            RecTimerText.Text = $"{_recSession.Elapsed:mm\\:ss}";
+            RecBtnText.Text = SnapStudioPlugin.L("已暂停", "Paused");
+            RecPauseText.Text = SnapStudioPlugin.L("继续录制", "Resume");
+            SelectionBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(245, 158, 11));
+        }
+        else
+        {
+            _recUiTimer?.Start();
+            RecBtnText.Text = SnapStudioPlugin.L("录制中", "Recording");
+            RecPauseText.Text = SnapStudioPlugin.L("停止录制", "Pause");
+            SelectionBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(0, 120, 212));
+        }
+    }
+
+    private async void RecStopSaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_isInlineRecording || _recSession == null || _isInlineExporting) return;
+        _isInlineExporting = true;
+        _recUiTimer?.Stop();
+        // 先彻底停止画面与音频采集，再隐藏窗口并弹出保存对话框，确保文件资源管理器不会被录进视频
+        _recSession.StopCapture();
+
+        string fmt = GetSelectedRecFormat();
+        string q = GetSelectedRecQuality();
+        _config.VideoFormat = fmt;
+        _config.VideoQualityPreset = q;
+        _onConfigChanged(_config);
+
+        string filter = fmt switch
+        {
+            "mp3" => "MP3 Audio (*.mp3)|*.mp3",
+            "gif" => "Animated GIF (*.gif)|*.gif",
+            _ => "MP4 Video (*.mp4)|*.mp4"
+        };
+
+        var dlg = new SaveFileDialog
+        {
+            Title = SnapStudioPlugin.L("保存录屏", "Save Recording"),
+            Filter = filter,
+            FileName = $"SnapStudio_Rec_{DateTime.Now:yyyyMMdd_HHmmss}.{fmt}"
+        };
+        string initDir = !string.IsNullOrWhiteSpace(_config.DefaultSaveDirectory) && Directory.Exists(_config.DefaultSaveDirectory)
+            ? _config.DefaultSaveDirectory
+            : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (Directory.Exists(initDir)) dlg.InitialDirectory = initDir;
+
+        Hide();
+        Topmost = false;
+        bool? ok = dlg.ShowDialog();
+
+        if (ok != true)
+        {
+            _recSession.Dispose();
+            _recSession = null;
+            Close();
+            return;
+        }
+
+        try
+        {
+            var exportProfile = RecordingProfile.Create(fmt, q);
+            await _recSession.ExportAsync(dlg.FileName, exportProfile);
+            _config.DefaultSaveDirectory = Path.GetDirectoryName(dlg.FileName) ?? _config.DefaultSaveDirectory;
+            _onConfigChanged(_config);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                SnapStudioPlugin.L($"录屏导出失败：{ex.Message}", $"Export failed: {ex.Message}"),
+                SnapStudioPlugin.L("截图工坊", "SnapStudio"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        finally
+        {
+            _recSession?.Dispose();
+            _recSession = null;
+            Close();
+        }
+    }
+
+    private void RecCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        _recUiTimer?.Stop();
+        _recSession?.Dispose();
+        _recSession = null;
+        Close();
+    }
+
     private void RevertButton_Click(object sender, RoutedEventArgs e)
     {
         if (_annotations.Count == 0) return;
@@ -2461,6 +2774,26 @@ public partial class CaptureOverlayWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        if (_isInlineRecording)
+        {
+            if (e.Key == Key.Escape)
+            {
+                RecCancelButton_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Space)
+            {
+                ToggleInlineRecordPause();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter)
+            {
+                RecStopSaveButton_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            return;
+        }
+
         if (InlineTextBox.Visibility == Visibility.Visible) return;
 
         bool ctrlKey = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
@@ -2644,6 +2977,13 @@ public partial class CaptureOverlayWindow : Window
         try
         {
             var finalBmp = BuildResultBitmap();
+            if (_onCapturedCallback != null)
+            {
+                _callbackInvoked = true;
+                Close();
+                _onCapturedCallback(finalBmp);
+                return;
+            }
             SaveCurrentToHistory("复制完成");
             _historySavedOnExit = true;
             Clipboard.SetImage(finalBmp);
@@ -2672,42 +3012,11 @@ public partial class CaptureOverlayWindow : Window
         if (_selectionPixelRect.IsEmpty) return;
         var finalBmp = BuildResultBitmap();
 
-        var dlg = new SaveFileDialog
-        {
-            Title = "保存截图",
-            Filter = "PNG 图片 (*.png)|*.png|JPEG 图片 (*.jpg)|*.jpg|BMP 图片 (*.bmp)|*.bmp",
-            FileName = $"SnapStudio_{DateTime.Now:yyyyMMdd_HHmmss}.png"
-        };
-
-        string initDir = !string.IsNullOrWhiteSpace(_config.DefaultSaveDirectory) && Directory.Exists(_config.DefaultSaveDirectory)
-            ? _config.DefaultSaveDirectory
-            : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (Directory.Exists(initDir))
-        {
-            dlg.InitialDirectory = initDir;
-        }
-
-        Topmost = false;
-        bool? ok = dlg.ShowDialog(this);
-        Topmost = true;
-
-        if (ok != true) return;
-
-        BitmapEncoder encoder = Path.GetExtension(dlg.FileName).ToLowerInvariant() switch
-        {
-            ".jpg" or ".jpeg" => new JpegBitmapEncoder { QualityLevel = 95 },
-            ".bmp" => new BmpBitmapEncoder(),
-            _ => new PngBitmapEncoder()
-        };
-
-        encoder.Frames.Add(BitmapFrame.Create(finalBmp));
-        using var fs = File.Create(dlg.FileName);
-        encoder.Save(fs);
+        if (!ImageExportHelper.SaveWithDialog(finalBmp, this, _config, _onConfigChanged, "SnapStudio"))
+            return;
 
         SaveCurrentToHistory("保存图片");
         _historySavedOnExit = true;
-        _config.DefaultSaveDirectory = Path.GetDirectoryName(dlg.FileName) ?? _config.DefaultSaveDirectory;
-        _onConfigChanged(_config);
         Close();
     }
 

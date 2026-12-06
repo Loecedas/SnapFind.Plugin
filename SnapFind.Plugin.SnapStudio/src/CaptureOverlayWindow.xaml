@@ -48,6 +48,114 @@
             </Setter>
         </Style>
 
+        <Style x:Key="FluentComboBoxStyle" TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource ThemeSurfaceBg}" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeDialogBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="8,0,22,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton"
+                                          Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          ClickMode="Press">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bd"
+                                                Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                CornerRadius="6">
+                                            <Grid>
+                                                <Path x:Name="Arrow"
+                                                      Data="M0,0 L4,4 L8,0"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                      StrokeThickness="1.5"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      HorizontalAlignment="Right"
+                                                      VerticalAlignment="Center"
+                                                      Margin="0,0,8,0" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBg}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Center" />
+                            <Popup x:Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Border x:Name="DropDownBorder"
+                                        MinWidth="{TemplateBinding ActualWidth}"
+                                        Margin="0,4,0,0"
+                                        Padding="4"
+                                        Background="{DynamicResource ThemeCardBg}"
+                                        BorderBrush="{DynamicResource ThemeDialogBorder}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
+                        <Setter Property="Padding" Value="10,5" />
+                        <Setter Property="HorizontalContentAlignment" Value="Center" />
+                        <Setter Property="VerticalContentAlignment" Value="Center" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="ItemBd" CornerRadius="5" Padding="{TemplateBinding Padding}" Background="Transparent">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource ThemeHoverBg}" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="ItemBd" Property="Background" Value="#FF0078D4" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="ToolBtnStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ThemeTextMain}" />
@@ -641,7 +749,8 @@
                     Orientation="Vertical"
                     Visibility="Collapsed">
 
-            <Border Background="{DynamicResource ThemeCardBg}"
+            <Border x:Name="MainToolbarBorder"
+                    Background="{DynamicResource ThemeCardBg}"
                     BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="6"
@@ -667,6 +776,22 @@
                             </Canvas>
                         </Viewbox>
                     </Border>
+
+                    <!-- 录屏态前置秒数显示 -->
+                    <Border x:Name="RecTimerBadge"
+                            Visibility="Collapsed"
+                            Background="#1AEF4444"
+                            CornerRadius="6"
+                            Padding="8,4"
+                            Margin="2,0,6,0"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="RecPulseDot" Width="8" Height="8" Fill="#FFEF4444" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock x:Name="RecTimerText" Text="00:00" FontWeight="SemiBold" FontSize="12.5" Foreground="#FFDC2626" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel x:Name="NormalToolsLeftPanel" Orientation="Horizontal" VerticalAlignment="Center">
 
                     <Button x:Name="BtnRect" Style="{StaticResource ToolBtnStyle}" ToolTip="矩形标注 (R)" Click="ToolButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
@@ -776,6 +901,56 @@
 
 
 
+                    <Button Style="{StaticResource ToolBtnStyle}" ToolTip="拼图工坊（多图模板拼接）" Click="CollageButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M4,4 H11 V20 H4 Z M13,4 H20 V11 H13 Z M13,13 H20 V20 H13 Z" />
+                            </Canvas></Viewbox>
+                            <TextBlock Text="拼图" Margin="4,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    </StackPanel>
+
+                    <Button x:Name="BtnRecord" Style="{StaticResource ToolBtnStyle}" ToolTip="区域录屏（支持 MP4 / MP3 / GIF 与画质选择）" Foreground="#FFDC2626" Click="RecordButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox x:Name="RecIconIdle" Width="16" Height="16"><Canvas Width="24" Height="24">
+                                <Ellipse Canvas.Left="5" Canvas.Top="5" Width="14" Height="14" Stroke="#FFDC2626" StrokeThickness="1.75" />
+                                <Ellipse Canvas.Left="9" Canvas.Top="9" Width="6" Height="6" Fill="#FFDC2626" />
+                            </Canvas></Viewbox>
+                            <Viewbox x:Name="RecIconActive" Width="16" Height="16" Visibility="Collapsed"><Canvas Width="24" Height="24">
+                                <Rectangle Canvas.Left="4" Canvas.Top="4" Width="16" Height="16" RadiusX="4" RadiusY="4" Fill="#FFDC2626" />
+                            </Canvas></Viewbox>
+                            <TextBlock x:Name="RecBtnText" Text="录屏" Margin="4,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- 录屏态后置操作区（格式/画质/停止录制/暂停并保存/取消） -->
+                    <StackPanel x:Name="RecActionsPanel" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Rectangle Width="1" Height="18" Fill="{DynamicResource ThemeBorderBrush}" Margin="5,0" />
+                        <ComboBox x:Name="RecFormatCombo" Style="{StaticResource FluentComboBoxStyle}" Width="74" Height="28" VerticalAlignment="Center" Margin="2,0,4,0" ToolTip="选择保存格式">
+                            <ComboBoxItem Content="MP4" Tag="mp4" />
+                            <ComboBoxItem Content="MP3" Tag="mp3" />
+                            <ComboBoxItem Content="GIF" Tag="gif" />
+                        </ComboBox>
+                        <ComboBox x:Name="RecQualityCombo" Style="{StaticResource FluentComboBoxStyle}" Width="84" Height="28" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="选择录屏画质">
+                            <ComboBoxItem Content="高画质" Tag="high" />
+                            <ComboBoxItem Content="标准" Tag="medium" />
+                            <ComboBoxItem Content="流畅" Tag="low" />
+                        </ComboBox>
+                        <Button x:Name="BtnRecPause" Style="{StaticResource ToolBtnStyle}" HorizontalContentAlignment="Center" ToolTip="暂停 / 继续录制 (Space)" Click="RecPauseButton_Click">
+                            <TextBlock x:Name="RecPauseText" Text="停止录制" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                        </Button>
+                        <Button x:Name="BtnRecStopSave" Style="{StaticResource SuccessActionBtnStyle}" Margin="4,0,0,0" HorizontalContentAlignment="Center" ToolTip="暂停并选择保存位置 (Enter)" Click="RecStopSaveButton_Click">
+                            <TextBlock Text="暂停并保存" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                        </Button>
+                        <Button Style="{StaticResource ToolBtnStyle}" Margin="4,0,0,0" HorizontalContentAlignment="Center" ToolTip="取消录制 (Esc)" Foreground="#FFDC2626" Click="RecCancelButton_Click">
+                            <TextBlock Text="取消" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel x:Name="NormalToolsRightPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Rectangle Width="1" Height="18" Fill="#FFE2E8F0" Margin="5,0" />
+
                     <Button Style="{StaticResource ToolBtnStyle}" ToolTip="调用 SnapFind 本体 OCR 识别文字" Foreground="#FF0078D4" Click="OcrButton_Click">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
@@ -794,7 +969,7 @@
                         </StackPanel>
                     </Button>
                     
-                    <Button Style="{StaticResource ToolBtnStyle}" ToolTip="保存图片 (Ctrl+S)" Click="SaveButton_Click">
+                    <Button Style="{StaticResource ToolBtnStyle}" ToolTip="保存图片，支持选择画质与格式 (Ctrl+S)" Click="SaveButton_Click">
                         <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M15.2,3 A2,2 0 0 1 16.6,3.6 L20.4,7.4 A2,2 0 0 1 21,8.8 V19 A2,2 0 0 1 19,21 H5 A2,2 0 0 1 3,19 V5 A2,2 0 0 1 5,3 Z M17,21 V13 H7 V21 M7,3 V8 H15" />
                         </Canvas></Viewbox>
@@ -814,6 +989,7 @@
                             <TextBlock Text="完成" Margin="4,0,0,0" Foreground="White" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

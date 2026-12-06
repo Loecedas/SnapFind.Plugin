@@ -26,7 +26,7 @@ public sealed class CaptureHistoryEntry
 
 public static class CaptureHistoryStore
 {
-    public const int MaxEntries = 8;
+    public const int MaxEntries = 3;
 
     private static readonly object SyncRoot = new();
     private static readonly List<CaptureHistoryEntry> Entries = new();

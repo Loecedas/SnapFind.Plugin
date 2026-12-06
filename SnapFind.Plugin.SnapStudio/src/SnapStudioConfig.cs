@@ -36,6 +36,10 @@ public sealed class SnapStudioConfig
     public bool PreferPrintWindowCapture { get; set; } = true;
     public bool EnableTabWindowPicker { get; set; } = true;
     public bool EnableUiElementDetection { get; set; } = true;
+    public string ImageQualityPreset { get; set; } = "lossless";
+    public string VideoFormat { get; set; } = "mp4";
+    public string VideoQualityPreset { get; set; } = "high";
+    public bool RecordSystemAudio { get; set; } = true;
 
     public static SnapStudioConfig Load(string? configDir)
     {
@@ -56,6 +60,9 @@ public sealed class SnapStudioConfig
                         cfg.DefaultGaussianRadius = Math.Clamp(cfg.DefaultGaussianRadius, 2, 30);
                         if (string.IsNullOrWhiteSpace(cfg.DefaultSolidBlockColor))
                             cfg.DefaultSolidBlockColor = "#0F172A";
+                        cfg.ImageQualityPreset = NormalizeImageQuality(cfg.ImageQualityPreset);
+                        cfg.VideoFormat = NormalizeVideoFormat(cfg.VideoFormat);
+                        cfg.VideoQualityPreset = NormalizeVideoQuality(cfg.VideoQualityPreset);
                         return cfg;
                     }
                 }
@@ -77,4 +84,29 @@ public sealed class SnapStudioConfig
         }
         catch { }
     }
+
+    public static string NormalizeImageQuality(string? value) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            "high" => "high",
+            "medium" => "medium",
+            "low" => "low",
+            _ => "lossless"
+        };
+
+    public static string NormalizeVideoFormat(string? value) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            "mp3" => "mp3",
+            "gif" => "gif",
+            _ => "mp4"
+        };
+
+    public static string NormalizeVideoQuality(string? value) =>
+        value?.Trim().ToLowerInvariant() switch
+        {
+            "medium" => "medium",
+            "low" => "low",
+            _ => "high"
+        };
 }

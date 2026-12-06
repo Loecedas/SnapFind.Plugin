@@ -35,9 +35,9 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
         Id = "SnapFind.Plugin.SnapStudio",
         Name = "截图工坊",
         NameEn = "SnapStudio",
-        Version = "1.0.1",
-        Description = "离线截图、标注与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。",
-        DescriptionEn = "Offline capture, annotation, and pinning studio with window detection, smart redaction, and host OCR.",
+        Version = "1.1.1",
+        Description = "离线截图、多图拼图、录屏（MP4/MP3/GIF）与标注钉屏工具。",
+        DescriptionEn = "Offline screenshot, collage, screen recording (MP4/MP3/GIF), annotation, and pinning studio.",
         Author = "SnapFind Community",
         ApiVersion = 2,
         Entry = "SnapFind.Plugin.SnapStudio.dll",
@@ -201,6 +201,14 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
                 host.SetSetting("alwaysShowMagnifier", _config.AlwaysShowMagnifier);
             if (host.GetSetting<bool?>("autoCopyOnDoubleClick") == null)
                 host.SetSetting("autoCopyOnDoubleClick", _config.AutoCopyOnDoubleClick);
+            if (host.GetSetting<string>("imageQualityPreset") == null)
+                host.SetSetting("imageQualityPreset", _config.ImageQualityPreset);
+            if (host.GetSetting<string>("videoFormat") == null)
+                host.SetSetting("videoFormat", _config.VideoFormat);
+            if (host.GetSetting<string>("videoQualityPreset") == null)
+                host.SetSetting("videoQualityPreset", _config.VideoQualityPreset);
+            if (host.GetSetting<bool?>("recordSystemAudio") == null)
+                host.SetSetting("recordSystemAudio", _config.RecordSystemAudio);
         }
         catch { }
     }
@@ -228,6 +236,10 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
             _config.SmartHoverDetectionEnabled = _host.GetSetting<bool?>("smartHoverDetectionEnabled") ?? _config.SmartHoverDetectionEnabled;
             _config.AlwaysShowMagnifier = _host.GetSetting<bool?>("alwaysShowMagnifier") ?? _config.AlwaysShowMagnifier;
             _config.AutoCopyOnDoubleClick = _host.GetSetting<bool?>("autoCopyOnDoubleClick") ?? _config.AutoCopyOnDoubleClick;
+            _config.ImageQualityPreset = SnapStudioConfig.NormalizeImageQuality(_host.GetSetting<string>("imageQualityPreset") ?? _config.ImageQualityPreset);
+            _config.VideoFormat = SnapStudioConfig.NormalizeVideoFormat(_host.GetSetting<string>("videoFormat") ?? _config.VideoFormat);
+            _config.VideoQualityPreset = SnapStudioConfig.NormalizeVideoQuality(_host.GetSetting<string>("videoQualityPreset") ?? _config.VideoQualityPreset);
+            _config.RecordSystemAudio = _host.GetSetting<bool?>("recordSystemAudio") ?? _config.RecordSystemAudio;
         }
         catch { }
     }
@@ -240,6 +252,19 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
     public IEnumerable<IPluginCommand> GetCommands()
     {
         yield return new RecentCapturesCommand(this);
+        yield return new CollageStudioCommand(this);
+    }
+
+    private void OpenCollageWindow(Window? owner = null)
+    {
+        DispatchAsync(() =>
+        {
+            SyncConfigFromHost();
+            var win = new CollageWindow(_config, SaveConfig, OnPinRequested, null, _host);
+            if (owner != null && owner.IsVisible) win.Owner = owner;
+            win.Show();
+            win.Activate();
+        });
     }
 
     public void StartCapture() => StartCaptureInternal(null);
@@ -384,6 +409,23 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
         public Task ExecuteAsync(PluginCommandContext context)
         {
             _plugin.OpenHistoryWindow(context.Owner);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CollageStudioCommand : IPluginCommand
+    {
+        private readonly SnapStudioPlugin _plugin;
+
+        public CollageStudioCommand(SnapStudioPlugin plugin) => _plugin = plugin;
+
+        public string Id => "snapstudio.collage";
+        public string DisplayName => L("拼图工坊", "Collage Studio");
+        public string? Description => L("使用多种模板拼接多张截图或本地图片", "Combine multiple screenshots or images using layout templates");
+
+        public Task ExecuteAsync(PluginCommandContext context)
+        {
+            _plugin.OpenCollageWindow(context.Owner);
             return Task.CompletedTask;
         }
     }
