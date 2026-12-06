@@ -234,6 +234,12 @@ public sealed class TranslationPlugin : IPlugin, IUiContribution
         // 打开翻译窗口不读剪贴板：用户只是要一个空白面板自己输入/粘贴。
         // 读剪贴板会让人以为工具擅自复制了内容，也会把旧内容带进新窗口。
         await Task.CompletedTask;
+        if (_translatorWindow is TranslationDialog existing && existing.IsLoaded)
+        {
+            existing.Close();
+            return;
+        }
+
         OpenTranslatorWindow(string.Empty, null);
     }
 
