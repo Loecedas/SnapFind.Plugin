@@ -23,6 +23,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
     private IHostServices? _host;
     private IHotkeyHandle? _hotkeyHandle;
     private readonly SlaNetTableEngine _slaNet = new();
+    private readonly TableOcrWorkerClient _workerClient = new();
     private string _captureHotkey = DefaultCaptureGesture;
     private bool _autoCopy = true;
     private string _autoCopyFormat = "tsv";
@@ -37,7 +38,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         Id = "SnapFind.Plugin.TableOcr",
         Name = "表格识别",
         NameEn = "Table OCR",
-        Version = "1.0.1",
+        Version = "1.0.3",
         Description = "框选表格即刻识别为可编辑网格，支持一键粘贴为 Excel 纯数据（TSV）、带格式表格（HTML）、CSV 与 Markdown。",
         DescriptionEn = "Capture tables into an editable grid and copy as TSV for spreadsheets, formatted HTML tables, CSV, or Markdown.",
         Author = "SnapFind Community",
@@ -80,7 +81,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
     public Task ActivateAsync()
     {
         RegisterCaptureHotkey(_captureHotkey);
-        PreloadStructureModelInBackground();
+        // 禁止激活时预加载 SLANet_plus 模型，避免未识别表格时白占 50–100 MB 内存；改为首次识别按需加载 + 20s 空闲自动卸载。
         return Task.CompletedTask;
     }
 
@@ -337,10 +338,11 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         {
             try
             {
-                matrix = _slaNet.TryReconstruct(
-                    TableModelManager.GetModelPath(host.PluginDataDirectory),
-                    region.PngImage,
-                    region.Blocks);
+                string modelPath = TableModelManager.GetModelPath(host.PluginDataDirectory);
+                if (!_workerClient.TryReconstruct(modelPath, region.PngImage, region.Blocks, out matrix))
+                {
+                    matrix = _slaNet.TryReconstruct(modelPath, region.PngImage, region.Blocks);
+                }
                 usedSlaNet = matrix != null;
             }
             catch (Exception ex)
@@ -417,6 +419,15 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         win.Closed += (_, _) =>
         {
             if (ReferenceEquals(_resultWindow, win)) _resultWindow = null;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    System.Threading.Thread.Sleep(400);
+                    GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+                }
+                catch { }
+            });
         };
         _resultWindow = win;
         win.Show();
@@ -480,6 +491,7 @@ public sealed class TableOcrPlugin : IPlugin, IPluginCommand, IPluginSettingsAct
         _disposed = true;
         _hotkeyHandle?.Dispose();
         _hotkeyHandle = null;
+        _workerClient.Dispose();
         _slaNet.Dispose();
     }
 }

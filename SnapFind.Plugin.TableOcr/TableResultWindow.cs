@@ -817,4 +817,10 @@ internal sealed class TableResultWindow : Window
         }
         return true;
     }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        Content = null;
+        base.OnClosed(e);
+    }
 }

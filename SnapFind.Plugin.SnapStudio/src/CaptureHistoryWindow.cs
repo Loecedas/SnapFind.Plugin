@@ -363,14 +363,6 @@ public sealed class CaptureHistoryWindow : Window
 
     internal static BitmapSource? TryRenderThumbnail(CaptureHistoryEntry entry)
     {
-        try
-        {
-            var source = entry.CompositedBitmap ?? entry.Snapshot.Bitmap;
-            return ImageRedactionEngine.RenderFinalImage(source, entry.SelectionPixelRect, entry.Annotations);
-        }
-        catch
-        {
-            return entry.CompositedBitmap;
-        }
+        return entry?.Thumbnail;
     }
 }

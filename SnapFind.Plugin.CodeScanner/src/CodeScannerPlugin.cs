@@ -29,7 +29,7 @@ public sealed class CodeScannerPlugin : IPlugin, IOcrPreProcessor, IResultAction
         Id = "SnapFind.Plugin.CodeScanner",
         Name = "二维码与条码",
         NameEn = "CodeScanner",
-        Version = "1.0.0",
+        Version = "1.0.1",
         Description = "截图时自动识别二维码与条形码，命中即直接输出码内容，未命中则照常走文字 OCR；支持同框多码、深色反色、小码放大与离线生成二维码钉屏。",
         DescriptionEn = "Automatically decodes QR codes and barcodes during capture and outputs their payloads directly, falling back to OCR when none are found. Supports multi-code, dark-mode inversion, small-code upscaling, and offline QR pinning.",
         Author = "SnapFind Community",

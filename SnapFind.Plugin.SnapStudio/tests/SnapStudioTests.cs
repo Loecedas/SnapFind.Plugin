@@ -104,7 +104,7 @@ public class SnapStudioTests
         using var plugin = new SnapStudioPlugin();
 
         Assert.Equal(2, plugin.Manifest.ApiVersion);
-        Assert.Equal("1.1.1", plugin.Manifest.Version);
+        Assert.Equal("1.2.1", plugin.Manifest.Version);
 
         await plugin.InitializeAsync(host);
         Assert.True(SnapStudioPlugin.IsEnglish);

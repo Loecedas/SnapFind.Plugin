@@ -334,6 +334,7 @@ internal sealed class CollageWindow : Window
             _slotImages.Clear();
             _slotCanvas.Children.Clear();
             _dragOverlayCanvas.Children.Clear();
+            Content = null;
         };
     }
 
@@ -1385,7 +1386,8 @@ internal sealed class CollageWindow : Window
                 var item = new MenuItem { Header = $"{entry.CapturedAt:HH:mm:ss} · {entry.ActionLabel} ({(int)Math.Round(entry.SelectionPixelRect.Width)}×{(int)Math.Round(entry.SelectionPixelRect.Height)})" };
                 item.Click += (_, _) =>
                 {
-                    var src = entry.CompositedBitmap ?? entry.Snapshot.Bitmap;
+                    var src = entry.LoadFullCompositedOrSnapshotBitmap();
+                    if (src == null) return;
                     _slotImages[slotIndex] = ImageRedactionEngine.RenderFinalImage(src, entry.SelectionPixelRect, entry.Annotations);
                     RebuildPreviewSlots();
                 };
