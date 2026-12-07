@@ -27,8 +27,11 @@
 
   <Target Name="BuildAndCopyTableOcrWorker" AfterTargets="Build;Publish">
     <MSBuild Projects="Worker\SnapFind.Plugin.TableOcr.Worker.csproj"
+             Targets="Restore"
+             Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="Worker\SnapFind.Plugin.TableOcr.Worker.csproj"
              Targets="Build"
-             Properties="Configuration=$(Configuration)">
+             Properties="Configuration=$(Configuration);_WorkerRestored=true">
       <Output TaskParameter="TargetOutputs" ItemName="_WorkerOutputAssembly" />
     </MSBuild>
     <PropertyGroup>
