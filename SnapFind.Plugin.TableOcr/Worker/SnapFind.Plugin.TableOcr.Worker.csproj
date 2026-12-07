@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>SnapFind.Plugin.TableOcr.Worker</AssemblyName>
+    <RootNamespace>SnapFind.Plugin.TableOcr</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />
+    <ProjectReference Include="..\..\shared\SnapFind.Plugin.Abstractions\SnapFind.Plugin.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\SlaNetTableEngine.cs" Link="SlaNetTableEngine.cs" />
+  </ItemGroup>
+
+</Project>

@@ -26,10 +26,17 @@ internal sealed class SlaNetTableEngine : IDisposable
     private static readonly float[] Std = { 0.229f, 0.224f, 0.225f };
     private static bool _resolverInstalled;
 
+    private const int IdleUnloadMs = 5_000;
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
     private readonly object _lock = new();
     private InferenceSession? _session;
     private string? _loadedModelPath;
     private string[] _tokens = Array.Empty<string>();
+    private System.Threading.Timer? _idleUnloadTimer;
+    private int _inFlight;
 
     static SlaNetTableEngine()
     {
@@ -75,27 +82,36 @@ internal sealed class SlaNetTableEngine : IDisposable
         if (string.IsNullOrWhiteSpace(modelPath) || !File.Exists(modelPath)) return null;
         if (pngImage == null || pngImage.Length == 0 || blocks == null || blocks.Count == 0) return null;
 
-        InferenceSession session = GetOrLoadSession(modelPath);
-        string inputName = session.InputMetadata.Keys.First();
-
-        (DenseTensor<float> tensor, double scale, int origW, int origH) = PreprocessPng(pngImage);
-        using var results = session.Run(new[] { NamedOnnxValue.CreateFromTensor(inputName, tensor) });
-
-        Tensor<float>? locTensor = null;
-        Tensor<float>? probTensor = null;
-        foreach (DisposableNamedOnnxValue item in results)
+        System.Threading.Interlocked.Increment(ref _inFlight);
+        try
         {
-            var t = item.AsTensor<float>();
-            if (t.Dimensions.Length == 3 && t.Dimensions[2] == 8) locTensor = t;
-            else if (t.Dimensions.Length == 3 && t.Dimensions[2] > 8) probTensor = t;
+            InferenceSession session = GetOrLoadSession(modelPath);
+            string inputName = session.InputMetadata.Keys.First();
+
+            (DenseTensor<float> tensor, double scale, int origW, int origH) = PreprocessPng(pngImage);
+            using var results = session.Run(new[] { NamedOnnxValue.CreateFromTensor(inputName, tensor) });
+
+            Tensor<float>? locTensor = null;
+            Tensor<float>? probTensor = null;
+            foreach (DisposableNamedOnnxValue item in results)
+            {
+                var t = item.AsTensor<float>();
+                if (t.Dimensions.Length == 3 && t.Dimensions[2] == 8) locTensor = t;
+                else if (t.Dimensions.Length == 3 && t.Dimensions[2] > 8) probTensor = t;
+            }
+
+            if (locTensor == null || probTensor == null) return null;
+
+            List<PredictedCell> cells = DecodeStructure(locTensor, probTensor, scale, origW, origH);
+            if (cells.Count == 0) return null;
+
+            return MapBlocksToMatrix(cells, blocks);
         }
-
-        if (locTensor == null || probTensor == null) return null;
-
-        List<PredictedCell> cells = DecodeStructure(locTensor, probTensor, scale, origW, origH);
-        if (cells.Count == 0) return null;
-
-        return MapBlocksToMatrix(cells, blocks);
+        finally
+        {
+            System.Threading.Interlocked.Decrement(ref _inFlight);
+            ResetIdleUnloadTimer();
+        }
     }
 
     private InferenceSession GetOrLoadSession(string modelPath)
@@ -108,13 +124,19 @@ internal sealed class SlaNetTableEngine : IDisposable
             }
 
             _session?.Dispose();
-            var opts = new SessionOptions
+            using var opts = new SessionOptions
             {
                 GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-                IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 4),
-                InterOpNumThreads = 1
+                IntraOpNumThreads = 1,
+                InterOpNumThreads = 1,
+                // 关闭 CPU 内存池与静态内存模式，防止 ORT 推理后长期扣留数十 MB Arena 内存不归还 OS
+                EnableCpuMemArena = false,
+                EnableMemoryPattern = false
             };
+            // 禁用权重预打包多份 SIMD 副本，进一步降低模型常驻内存且不改变推理精度
+            opts.AddSessionConfigEntry("session.disable_prepacking", "1");
             var session = new InferenceSession(modelPath, opts);
+            ResetIdleUnloadTimerLocked();
             _tokens = BuildTokenTable(session);
             _session = session;
             _loadedModelPath = modelPath;
@@ -156,33 +178,40 @@ internal sealed class SlaNetTableEngine : IDisposable
         }
 
         int stride = newW * 4;
-        byte[] pixels = new byte[stride * newH];
-        resized.CopyPixels(pixels, stride, 0);
-
-        var tensor = new DenseTensor<float>(new[] { 1, 3, CanvasSize, CanvasSize });
-        int plane = CanvasSize * CanvasSize;
-        Span<float> dst = tensor.Buffer.Span;
-
-        for (int y = 0; y < newH; y++)
+        int pixelBytes = stride * newH;
+        byte[] pixels = System.Buffers.ArrayPool<byte>.Shared.Rent(pixelBytes);
+        try
         {
-            int srcRow = y * stride;
-            int dstRow = y * CanvasSize;
-            for (int x = 0; x < newW; x++)
+            resized.CopyPixels(pixels, stride, 0);
+
+            var tensor = new DenseTensor<float>(new[] { 1, 3, CanvasSize, CanvasSize });
+            int plane = CanvasSize * CanvasSize;
+            Span<float> dst = tensor.Buffer.Span;
+
+            for (int y = 0; y < newH; y++)
             {
-                int si = srcRow + x * 4;
-                // Bgra32 -> RGB + ImageNet 归一化
-                float r = pixels[si + 2] / 255f;
-                float g = pixels[si + 1] / 255f;
-                float b = pixels[si] / 255f;
+                int srcRow = y * stride;
+                int dstRow = y * CanvasSize;
+                for (int x = 0; x < newW; x++)
+                {
+                    int si = srcRow + x * 4;
+                    float r = pixels[si + 2] / 255f;
+                    float g = pixels[si + 1] / 255f;
+                    float b = pixels[si] / 255f;
 
-                int idx = dstRow + x;
-                dst[idx] = (r - Mean[0]) / Std[0];
-                dst[plane + idx] = (g - Mean[1]) / Std[1];
-                dst[2 * plane + idx] = (b - Mean[2]) / Std[2];
+                    int idx = dstRow + x;
+                    dst[idx] = (r - Mean[0]) / Std[0];
+                    dst[plane + idx] = (g - Mean[1]) / Std[1];
+                    dst[2 * plane + idx] = (b - Mean[2]) / Std[2];
+                }
             }
-        }
 
-        return (tensor, scale, origW, origH);
+            return (tensor, scale, origW, origH);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(pixels);
+        }
     }
 
     private List<PredictedCell> DecodeStructure(
@@ -372,10 +401,70 @@ internal sealed class SlaNetTableEngine : IDisposable
         return matrix;
     }
 
+    private void ResetIdleUnloadTimer()
+    {
+        lock (_lock)
+        {
+            ResetIdleUnloadTimerLocked();
+        }
+    }
+
+    private void ResetIdleUnloadTimerLocked()
+    {
+        if (_idleUnloadTimer == null)
+        {
+            _idleUnloadTimer = new System.Threading.Timer(OnIdleUnloadTimerFired, null, IdleUnloadMs, System.Threading.Timeout.Infinite);
+        }
+        else
+        {
+            _idleUnloadTimer.Change(IdleUnloadMs, System.Threading.Timeout.Infinite);
+        }
+    }
+
+    private void OnIdleUnloadTimerFired(object? state)
+    {
+        if (System.Threading.Volatile.Read(ref _inFlight) > 0)
+        {
+            ResetIdleUnloadTimer();
+            return;
+        }
+
+        UnloadSession();
+    }
+
+    /// <summary>主动释放 SLANet_plus ONNX 会话并归还工作集内存。</summary>
+    public void UnloadSession()
+    {
+        bool unloaded = false;
+        lock (_lock)
+        {
+            if (_session != null)
+            {
+                _session.Dispose();
+                _session = null;
+                _loadedModelPath = null;
+                unloaded = true;
+            }
+        }
+
+        if (unloaded)
+        {
+            try
+            {
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+                using var proc = System.Diagnostics.Process.GetCurrentProcess();
+                EmptyWorkingSet(proc.Handle);
+            }
+            catch { }
+        }
+    }
+
     public void Dispose()
     {
         lock (_lock)
         {
+            _idleUnloadTimer?.Dispose();
+            _idleUnloadTimer = null;
             _session?.Dispose();
             _session = null;
             _loadedModelPath = null;

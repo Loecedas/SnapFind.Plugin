@@ -306,13 +306,13 @@ public static class ScreenCaptureService
         int vw = Win32Native.GetSystemMetrics(Win32Native.SM_CXVIRTUALSCREEN);
         int vh = Win32Native.GetSystemMetrics(Win32Native.SM_CYVIRTUALSCREEN);
 
-        var (bitmap, pixels, stride) = CaptureRegionBgra32(vx, vy, vw, vh);
+        var (bitmap, _, stride) = CaptureRegionBgra32(vx, vy, vw, vh);
         var windowRects = new List<Rect>();
 
         return new ScreenSnapshot
         {
             Bitmap = bitmap,
-            Pixels = pixels,
+            Pixels = Array.Empty<byte>(),
             Stride = stride,
             VirtualLeft = vx,
             VirtualTop = vy,
@@ -410,21 +410,29 @@ public static class ScreenCaptureService
             };
 
             int stride = width * 4;
-            byte[] pixels = new byte[stride * height];
-            Win32Native.GetDIBits(memDc, hBitmap, 0, (uint)height, pixels, ref bmi, 0);
+            int totalBytes = stride * height;
+            byte[] pixels = System.Buffers.ArrayPool<byte>.Shared.Rent(totalBytes);
+            try
+            {
+                Win32Native.GetDIBits(memDc, hBitmap, 0, (uint)height, pixels, ref bmi, 0);
 
-            for (int i = 3; i < pixels.Length; i += 4)
-                pixels[i] = 255;
+                for (int i = 3; i < totalBytes; i += 4)
+                    pixels[i] = 255;
 
-            var bmp = BitmapSource.Create(
-                width, height,
-                96.0, 96.0,
-                PixelFormats.Bgra32,
-                null,
-                pixels,
-                stride);
-            bmp.Freeze();
-            return (bmp, pixels, stride);
+                var bmp = BitmapSource.Create(
+                    width, height,
+                    96.0, 96.0,
+                    PixelFormats.Bgra32,
+                    null,
+                    pixels,
+                    stride);
+                bmp.Freeze();
+                return (bmp, Array.Empty<byte>(), stride);
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(pixels);
+            }
         }
         finally
         {

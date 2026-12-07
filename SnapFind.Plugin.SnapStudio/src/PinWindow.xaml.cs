@@ -349,6 +349,8 @@ public partial class PinWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _hudHideTimer.Stop();
+        PinnedImage.Source = null;
+        Content = null;
         base.OnClosed(e);
     }
 }

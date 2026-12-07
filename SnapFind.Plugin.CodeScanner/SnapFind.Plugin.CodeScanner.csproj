@@ -7,9 +7,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>SnapFind.Plugin.CodeScanner</AssemblyName>
     <RootNamespace>SnapFind.Plugin.CodeScanner</RootNamespace>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0</AssemblyVersion>
-    <FileVersion>1.0.0</FileVersion>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1</AssemblyVersion>
+    <FileVersion>1.0.1</FileVersion>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <Description>Offline QR code and barcode scanner/generator seamlessly integrated into SnapFind for both RapidOCR and PaddleOCR.</Description>
   </PropertyGroup>

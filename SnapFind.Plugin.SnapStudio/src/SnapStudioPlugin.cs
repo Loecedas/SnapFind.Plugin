@@ -28,6 +28,10 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
     private CaptureOverlayWindow? _activeOverlay;
     private CaptureHistoryWindow? _historyWindow;
     private readonly List<PinWindow> _pinWindows = new();
+    private System.Threading.Timer? _trimTimer;
+
+    [System.Runtime.InteropServices.DllImport("psapi.dll", SetLastError = true)]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
     private bool _disposed;
 
     public PluginManifest Manifest { get; } = new()
@@ -35,7 +39,7 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
         Id = "SnapFind.Plugin.SnapStudio",
         Name = "截图工坊",
         NameEn = "SnapStudio",
-        Version = "1.1.1",
+        Version = "1.2.1",
         Description = "离线截图、多图拼图、录屏（MP4/MP3/GIF）与标注钉屏工具。",
         DescriptionEn = "Offline screenshot, collage, screen recording (MP4/MP3/GIF), annotation, and pinning studio.",
         Author = "SnapFind Community",
@@ -96,6 +100,8 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
             _historyWindow = null;
             foreach (var pin in _pinWindows.ToArray()) pin.Close();
             _pinWindows.Clear();
+            _trimTimer?.Dispose();
+            _trimTimer = null;
         });
         return Task.CompletedTask;
     }
@@ -283,7 +289,11 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
             {
                 SyncConfigFromHost();
                 var overlay = new CaptureOverlayWindow(_config, _host, OnPinRequested, SaveConfig, initialHistory);
-                overlay.Closed += (_, _) => _activeOverlay = null;
+                overlay.Closed += (_, _) =>
+                {
+                    _activeOverlay = null;
+                    ScheduleMemoryTrim();
+                };
                 _activeOverlay = overlay;
                 overlay.Show();
                 overlay.Activate();
@@ -316,7 +326,11 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
                 PinHistoryEntry,
                 StartCapture,
                 owner);
-            win.Closed += (_, _) => _historyWindow = null;
+            win.Closed += (_, _) =>
+            {
+                _historyWindow = null;
+                ScheduleMemoryTrim();
+            };
             _historyWindow = win;
             win.Show();
             win.Activate();
@@ -325,7 +339,8 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
 
     private void PinHistoryEntry(CaptureHistoryEntry entry)
     {
-        var source = entry.CompositedBitmap ?? entry.Snapshot.Bitmap;
+        var source = entry.LoadFullCompositedOrSnapshotBitmap();
+        if (source == null) return;
         var rendered = ImageRedactionEngine.RenderFinalImage(source, entry.SelectionPixelRect, entry.Annotations);
         double sx = 1.0, sy = 1.0;
         if (Application.Current?.MainWindow != null)
@@ -365,7 +380,11 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
     private void OnPinRequested(BitmapSource image, double dpiScaleX, double dpiScaleY, double? left, double? top)
     {
         var pin = new PinWindow(image, dpiScaleX, dpiScaleY, left, top, _config.DefaultSaveDirectory, RecognizePinnedImageAsync);
-        pin.Closed += (_, _) => _pinWindows.Remove(pin);
+        pin.Closed += (_, _) =>
+        {
+            _pinWindows.Remove(pin);
+            ScheduleMemoryTrim();
+        };
         _pinWindows.Add(pin);
         pin.Show();
     }
@@ -394,6 +413,27 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
 
         await commands.ShowResultAsync(text).ConfigureAwait(false);
         return true;
+    }
+
+    private void ScheduleMemoryTrim()
+    {
+        if (_activeOverlay != null || _historyWindow != null || _pinWindows.Count > 0)
+            return;
+
+        _trimTimer ??= new System.Threading.Timer(_ =>
+        {
+            try
+            {
+                if (_activeOverlay != null || _historyWindow != null || _pinWindows.Count > 0)
+                    return;
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+                using var proc = Process.GetCurrentProcess();
+                EmptyWorkingSet(proc.Handle);
+            }
+            catch { }
+        }, null, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+
+        _trimTimer.Change(600, System.Threading.Timeout.Infinite);
     }
 
     private sealed class RecentCapturesCommand : IPluginCommand

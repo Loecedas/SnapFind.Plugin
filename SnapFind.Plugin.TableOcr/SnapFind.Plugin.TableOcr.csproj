@@ -8,9 +8,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AssemblyName>SnapFind.Plugin.TableOcr</AssemblyName>
     <RootNamespace>SnapFind.Plugin.TableOcr</RootNamespace>
-    <Version>1.0.2</Version>
-    <AssemblyVersion>1.0.2</AssemblyVersion>
-    <FileVersion>1.0.2</FileVersion>
+    <Version>1.0.3</Version>
+    <AssemblyVersion>1.0.3</AssemblyVersion>
+    <FileVersion>1.0.3</FileVersion>
     <Description>Table OCR plugin for SnapFind: capture tables, edit cells, and copy as TSV, HTML, CSV, or Markdown.</Description>
   </PropertyGroup>
 
@@ -20,9 +20,28 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="dist\**;releases\**;tests\**" />
-    <Page Remove="dist\**;releases\**;tests\**" />
-    <None Remove="dist\**;releases\**;tests\**" />
+    <Compile Remove="dist\**;releases\**;tests\**;Worker\**" />
+    <Page Remove="dist\**;releases\**;tests\**;Worker\**" />
+    <None Remove="dist\**;releases\**;tests\**;Worker\**" />
   </ItemGroup>
+
+  <Target Name="BuildAndCopyTableOcrWorker" AfterTargets="Build;Publish">
+    <MSBuild Projects="Worker\SnapFind.Plugin.TableOcr.Worker.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_WorkerOutputAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <_WorkerOutDir>$([System.IO.Path]::GetDirectoryName('%(_WorkerOutputAssembly.Identity)'))</_WorkerOutDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WorkerDeployFiles Include="$(_WorkerOutDir)\SnapFind.Plugin.TableOcr.Worker.exe" />
+      <_WorkerDeployFiles Include="$(_WorkerOutDir)\SnapFind.Plugin.TableOcr.Worker.dll" />
+      <_WorkerDeployFiles Include="$(_WorkerOutDir)\SnapFind.Plugin.TableOcr.Worker.runtimeconfig.json" />
+      <_WorkerDeployFiles Include="$(_WorkerOutDir)\SnapFind.Plugin.TableOcr.Worker.deps.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WorkerDeployFiles)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+    <Copy Condition="'$(PublishDir)' != ''" SourceFiles="@(_WorkerDeployFiles)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

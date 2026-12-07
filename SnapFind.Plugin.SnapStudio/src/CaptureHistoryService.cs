@@ -10,27 +10,96 @@ using System.Windows.Media.Imaging;
 
 namespace SnapFind.Plugin.SnapStudio;
 
+/// <summary>
+/// 轻量级截图历史条目：内存中仅保留小尺寸冻结缩略图（最大 180px，~60 KB）与矢量标注元数据；
+/// 禁止在内存中常驻全尺寸未压缩 Snapshot.Bitmap / Pixels / CompositedBitmap（4K 下 8 组可达 500–800 MB）。
+/// 编辑恢复 / 钉屏 / 拼图导入时按需从磁盘加载原图，用完即由 GC 回收。
+/// </summary>
 public sealed class CaptureHistoryEntry
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public DateTime CapturedAt { get; init; } = DateTime.Now;
     public string ActionLabel { get; init; } = "截图快照";
-    public ScreenSnapshot Snapshot { get; init; } = null!;
-    public BitmapSource? CompositedBitmap { get; init; }
+    public BitmapSource? Thumbnail { get; init; }
+    public int VirtualLeft { get; init; }
+    public int VirtualTop { get; init; }
+    public int PixelWidth { get; init; }
+    public int PixelHeight { get; init; }
     public Rect SelectionPixelRect { get; init; }
     public List<AnnotationItem> Annotations { get; init; } = new();
     public int StepCounter { get; init; } = 1;
+
+    internal string SnapFilePath { get; init; } = string.Empty;
+    internal string CompFilePath { get; init; } = string.Empty;
+    internal Task? PersistTask { get; set; }
 
     public string DisplayTitle =>
         $"{ActionLabel} · {(int)Math.Round(SelectionPixelRect.Width)}×{(int)Math.Round(SelectionPixelRect.Height)}";
 
     public string DisplaySubtitle =>
         $"{CapturedAt:HH:mm:ss} · " + SnapStudioPlugin.L($"{Annotations.Count} 处矢量标注", $"{Annotations.Count} annotation(s)");
+
+    private void WaitForPendingPersist()
+    {
+        Task? pending = PersistTask;
+        if (pending != null && !pending.IsCompleted)
+        {
+            try { pending.Wait(5000); } catch { }
+        }
+    }
+
+    /// <summary>按需从磁盘加载完整原图快照，供“恢复编辑”使用，不回写常驻缓存。</summary>
+    public ScreenSnapshot? LoadFullSnapshot()
+    {
+        WaitForPendingPersist();
+        if (string.IsNullOrEmpty(SnapFilePath) || !File.Exists(SnapFilePath)) return null;
+
+        BitmapSource? snapBmp = CaptureHistoryStore.LoadBitmapFromFile(SnapFilePath, decodePixelWidth: 0);
+        if (snapBmp == null) return null;
+
+        int stride = snapBmp.PixelWidth * 4;
+
+        return new ScreenSnapshot
+        {
+            Bitmap = snapBmp,
+            Pixels = Array.Empty<byte>(),
+            Stride = stride,
+            VirtualLeft = VirtualLeft,
+            VirtualTop = VirtualTop,
+            PixelWidth = snapBmp.PixelWidth,
+            PixelHeight = snapBmp.PixelHeight
+        };
+    }
+
+    /// <summary>按需从磁盘加载完整合成图（若无则返 null），用完即释放。</summary>
+    public BitmapSource? LoadFullCompositedBitmap()
+    {
+        WaitForPendingPersist();
+        if (string.IsNullOrEmpty(CompFilePath) || !File.Exists(CompFilePath)) return null;
+        return CaptureHistoryStore.LoadBitmapFromFile(CompFilePath, decodePixelWidth: 0);
+    }
+
+    /// <summary>按需从磁盘加载合成图或原始快照位图，供钉屏与拼图导入使用。</summary>
+    public BitmapSource? LoadFullCompositedOrSnapshotBitmap()
+    {
+        WaitForPendingPersist();
+        if (!string.IsNullOrEmpty(CompFilePath) && File.Exists(CompFilePath))
+        {
+            BitmapSource? comp = CaptureHistoryStore.LoadBitmapFromFile(CompFilePath, decodePixelWidth: 0);
+            if (comp != null) return comp;
+        }
+        if (!string.IsNullOrEmpty(SnapFilePath) && File.Exists(SnapFilePath))
+        {
+            return CaptureHistoryStore.LoadBitmapFromFile(SnapFilePath, decodePixelWidth: 0);
+        }
+        return null;
+    }
 }
 
 public static class CaptureHistoryStore
 {
     public const int MaxEntries = 8;
+    private const int ThumbnailMaxWidth = 180;
 
     private static readonly object SyncRoot = new();
     private static readonly List<CaptureHistoryEntry> Entries = new();
@@ -88,15 +157,34 @@ public static class CaptureHistoryStore
             clonedAnnos.Add(CloneAnnotation(annotations[i]));
         }
 
+        Guid id = Guid.NewGuid();
+        string snapPath = Path.Combine(HistoryDir, $"{id}.snap.png");
+        string compPath = Path.Combine(HistoryDir, $"{id}.comp.png");
+
+        // 仅在内存中生成小缩略图（~60 KB），原图不留在 CaptureHistoryEntry 中
+        BitmapSource? thumb = BuildThumbnail(compositedBitmap ?? snapshot.Bitmap, selectionPixelRect, clonedAnnos);
+
+        // 冻结传入的源位图，供后台写盘线程安全读取并在写完后立即释放引用
+        BitmapSource snapToSave = snapshot.Bitmap;
+        if (!snapToSave.IsFrozen && snapToSave.CanFreeze) snapToSave.Freeze();
+        BitmapSource? compToSave = compositedBitmap;
+        if (compToSave != null && !compToSave.IsFrozen && compToSave.CanFreeze) compToSave.Freeze();
+
         var entry = new CaptureHistoryEntry
         {
+            Id = id,
             CapturedAt = DateTime.Now,
             ActionLabel = string.IsNullOrWhiteSpace(actionLabel) ? SnapStudioPlugin.L("截图快照", "Snapshot") : actionLabel,
-            Snapshot = snapshot,
-            CompositedBitmap = compositedBitmap,
+            Thumbnail = thumb,
+            VirtualLeft = snapshot.VirtualLeft,
+            VirtualTop = snapshot.VirtualTop,
+            PixelWidth = snapshot.PixelWidth,
+            PixelHeight = snapshot.PixelHeight,
             SelectionPixelRect = selectionPixelRect,
             Annotations = clonedAnnos,
-            StepCounter = Math.Max(1, stepCounter)
+            StepCounter = Math.Max(1, stepCounter),
+            SnapFilePath = snapPath,
+            CompFilePath = compPath
         };
 
         List<Guid> keepIds;
@@ -117,7 +205,11 @@ public static class CaptureHistoryStore
             keepIds = Entries.Select(e => e.Id).ToList();
         }
 
-        _ = Task.Run(() => PersistEntryAndPrune(entry, keepIds));
+        entry.PersistTask = Task.Run(() =>
+        {
+            PersistEntryAndPrune(entry, snapToSave, compToSave, keepIds);
+            entry.PersistTask = null;
+        });
     }
 
     public static void Clear()
@@ -160,6 +252,35 @@ public static class CaptureHistoryStore
         };
     }
 
+    private static BitmapSource? BuildThumbnail(
+        BitmapSource source, Rect selectionPixelRect, IReadOnlyList<AnnotationItem> annotations)
+    {
+        try
+        {
+            BitmapSource rendered = ImageRedactionEngine.RenderFinalImage(source, selectionPixelRect, annotations);
+            return DownscaleFrozen(rendered, ThumbnailMaxWidth);
+        }
+        catch
+        {
+            try { return DownscaleFrozen(source, ThumbnailMaxWidth); }
+            catch { return null; }
+        }
+    }
+
+    private static BitmapSource DownscaleFrozen(BitmapSource src, int maxWidth)
+    {
+        if (src.PixelWidth <= maxWidth)
+        {
+            if (!src.IsFrozen && src.CanFreeze) src.Freeze();
+            return src;
+        }
+        double scale = (double)maxWidth / src.PixelWidth;
+        var transformed = new TransformedBitmap(src, new ScaleTransform(scale, scale));
+        var wb = new WriteableBitmap(transformed);
+        wb.Freeze();
+        return wb;
+    }
+
     private static void EnsureLoaded()
     {
         lock (SyncRoot)
@@ -183,36 +304,28 @@ public static class CaptureHistoryStore
                         string snapPath = Path.Combine(HistoryDir, $"{dto.Id}.snap.png");
                         if (!File.Exists(snapPath)) continue;
 
-                        var snapBmp = LoadBitmapFromFile(snapPath);
-                        if (snapBmp == null) continue;
-
-                        int stride = snapBmp.PixelWidth * 4;
-                        byte[] pixels = new byte[stride * snapBmp.PixelHeight];
-                        snapBmp.CopyPixels(pixels, stride, 0);
-
-                        var snapshot = new ScreenSnapshot
-                        {
-                            Bitmap = snapBmp,
-                            Pixels = pixels,
-                            Stride = stride,
-                            VirtualLeft = dto.VirtualLeft,
-                            VirtualTop = dto.VirtualTop,
-                            PixelWidth = snapBmp.PixelWidth,
-                            PixelHeight = snapBmp.PixelHeight
-                        };
-
                         string compPath = Path.Combine(HistoryDir, $"{dto.Id}.comp.png");
-                        BitmapSource? compBmp = File.Exists(compPath) ? LoadBitmapFromFile(compPath) : null;
+                        string thumbPath = Path.Combine(HistoryDir, $"{dto.Id}.thumb.png");
+
+                        // 启动加载仅解码缩略图（DecodePixelWidth=180），绝不把 8 张全尺寸 4K 原图读入内存
+                        BitmapSource? thumb = File.Exists(thumbPath)
+                            ? LoadBitmapFromFile(thumbPath, ThumbnailMaxWidth)
+                            : LoadBitmapFromFile(File.Exists(compPath) ? compPath : snapPath, ThumbnailMaxWidth);
 
                         loaded.Add(new CaptureHistoryEntry
                         {
                             Id = dto.Id,
                             CapturedAt = dto.CapturedAt,
                             ActionLabel = dto.ActionLabel ?? "截图快照",
-                            Snapshot = snapshot,
-                            CompositedBitmap = compBmp,
+                            Thumbnail = thumb,
+                            VirtualLeft = dto.VirtualLeft,
+                            VirtualTop = dto.VirtualTop,
+                            PixelWidth = dto.PixelWidth,
+                            PixelHeight = dto.PixelHeight,
                             SelectionPixelRect = new Rect(dto.SelX, dto.SelY, dto.SelW, dto.SelH),
                             StepCounter = Math.Max(1, dto.StepCounter),
+                            SnapFilePath = snapPath,
+                            CompFilePath = compPath,
                             Annotations = dto.Annotations.Select(a => new AnnotationItem
                             {
                                 Tool = (AnnotationTool)a.Tool,
@@ -243,15 +356,23 @@ public static class CaptureHistoryStore
         }
     }
 
-    private static void PersistEntryAndPrune(CaptureHistoryEntry entry, List<Guid> keepIds)
+    private static void PersistEntryAndPrune(
+        CaptureHistoryEntry entry,
+        BitmapSource snapBitmap,
+        BitmapSource? compBitmap,
+        List<Guid> keepIds)
     {
         try
         {
             Directory.CreateDirectory(HistoryDir);
-            SaveBitmapToFile(entry.Snapshot.Bitmap, Path.Combine(HistoryDir, $"{entry.Id}.snap.png"));
-            if (entry.CompositedBitmap != null)
+            SaveBitmapToFile(snapBitmap, entry.SnapFilePath);
+            if (compBitmap != null)
             {
-                SaveBitmapToFile(entry.CompositedBitmap, Path.Combine(HistoryDir, $"{entry.Id}.comp.png"));
+                SaveBitmapToFile(compBitmap, entry.CompFilePath);
+            }
+            if (entry.Thumbnail != null)
+            {
+                SaveBitmapToFile(entry.Thumbnail, Path.Combine(HistoryDir, $"{entry.Id}.thumb.png"));
             }
 
             var dto = new PersistedEntryDto
@@ -259,8 +380,10 @@ public static class CaptureHistoryStore
                 Id = entry.Id,
                 CapturedAt = entry.CapturedAt,
                 ActionLabel = entry.ActionLabel,
-                VirtualLeft = entry.Snapshot.VirtualLeft,
-                VirtualTop = entry.Snapshot.VirtualTop,
+                VirtualLeft = entry.VirtualLeft,
+                VirtualTop = entry.VirtualTop,
+                PixelWidth = entry.PixelWidth,
+                PixelHeight = entry.PixelHeight,
                 SelX = entry.SelectionPixelRect.X,
                 SelY = entry.SelectionPixelRect.Y,
                 SelW = entry.SelectionPixelRect.Width,
@@ -309,13 +432,17 @@ public static class CaptureHistoryStore
         catch { }
     }
 
-    private static BitmapSource? LoadBitmapFromFile(string path)
+    internal static BitmapSource? LoadBitmapFromFile(string path, int decodePixelWidth)
     {
         try
         {
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
+            if (decodePixelWidth > 0)
+            {
+                bmp.DecodePixelWidth = decodePixelWidth;
+            }
             bmp.UriSource = new Uri(path, UriKind.Absolute);
             bmp.EndInit();
             bmp.Freeze();
@@ -343,7 +470,7 @@ public static class CaptureHistoryStore
 
     private static bool IsDuplicateOf(CaptureHistoryEntry a, CaptureHistoryEntry b)
     {
-        if (!ReferenceEquals(a.Snapshot, b.Snapshot)) return false;
+        if (Math.Abs((b.CapturedAt - a.CapturedAt).TotalSeconds) > 2.0) return false;
         if (Math.Abs(a.SelectionPixelRect.X - b.SelectionPixelRect.X) > 1.0 ||
             Math.Abs(a.SelectionPixelRect.Y - b.SelectionPixelRect.Y) > 1.0 ||
             Math.Abs(a.SelectionPixelRect.Width - b.SelectionPixelRect.Width) > 1.0 ||
@@ -359,6 +486,8 @@ public static class CaptureHistoryStore
         public string? ActionLabel { get; set; }
         public int VirtualLeft { get; set; }
         public int VirtualTop { get; set; }
+        public int PixelWidth { get; set; }
+        public int PixelHeight { get; set; }
         public double SelX { get; set; }
         public double SelY { get; set; }
         public double SelW { get; set; }

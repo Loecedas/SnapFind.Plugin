@@ -41,6 +41,8 @@ public partial class CaptureOverlayWindow : Window
     private readonly Action<SnapStudioConfig> _onConfigChanged;
     private ScreenSnapshot _snapshot;
     private readonly AnnotationRenderLayer _annotationLayer;
+    private readonly byte[] _hoverPixelBuf = new byte[4];
+    private readonly byte[] _magSrcBuf = new byte[21 * 15 * 4];
 
     private double _dpiScaleX = 1.0;
     private double _dpiScaleY = 1.0;
@@ -178,7 +180,7 @@ public partial class CaptureOverlayWindow : Window
         if (TryParseColor(_config.DefaultSolidBlockColor, out var parsedSolidColor))
             _solidBlockColor = parsedSolidColor;
 
-        _snapshot = initialHistory?.Snapshot ?? ScreenCaptureService.CaptureVirtualScreen();
+        _snapshot = initialHistory?.LoadFullSnapshot() ?? ScreenCaptureService.CaptureVirtualScreen();
 
         ThemeHelper.ApplyPaletteResources(this);
         InitializeComponent();
@@ -210,10 +212,15 @@ public partial class CaptureOverlayWindow : Window
             _recSession = null;
             ScreenBackgroundImage.Source = null;
             RedactedSelectionImage.Source = null;
+            MagnifierImage.Source = null;
+            AnnotationLayerHost.Content = null;
             _compositedScreenBitmap = null;
+            _snapshot = null!;
+            _windowCandidates.Clear();
             _annotations.Clear();
             _undoStack.Clear();
             _redoStack.Clear();
+            Content = null;
         };
         _toastTimer.Tick += (_, _) =>
         {
@@ -228,7 +235,7 @@ public partial class CaptureOverlayWindow : Window
             if (dpi.DpiScaleY > 0.1) _dpiScaleY = dpi.DpiScaleY;
         }
 
-        var initialBmp = BuildDpiBitmap(_snapshot.Pixels, _dpiScaleX, _dpiScaleY);
+        var initialBmp = BuildDpiBitmap(_dpiScaleX, _dpiScaleY);
         _compositedScreenBitmap = initialBmp;
         ScreenBackgroundImage.Source = initialBmp;
 
@@ -270,19 +277,38 @@ public partial class CaptureOverlayWindow : Window
         _isInitialized = true;
     }
 
-    private BitmapSource BuildDpiBitmap(byte[] pixels, double sx, double sy)
+    private BitmapSource BuildDpiBitmap(double sx, double sy)
     {
-        var bmp = BitmapSource.Create(
-            _snapshot.PixelWidth,
-            _snapshot.PixelHeight,
-            96.0 * sx,
-            96.0 * sy,
-            PixelFormats.Bgra32,
-            null,
-            pixels,
-            _snapshot.Stride);
-        bmp.Freeze();
-        return bmp;
+        var snap = _snapshot;
+        if (snap.Bitmap != null &&
+            Math.Abs(sx - 1.0) < 0.001 &&
+            Math.Abs(sy - 1.0) < 0.001 &&
+            Math.Abs(snap.Bitmap.DpiX - 96.0) < 0.1 &&
+            Math.Abs(snap.Bitmap.DpiY - 96.0) < 0.1)
+        {
+            return snap.Bitmap;
+        }
+        int totalBytes = snap.Stride * snap.PixelHeight;
+        byte[] tmp = System.Buffers.ArrayPool<byte>.Shared.Rent(totalBytes);
+        try
+        {
+            snap.Bitmap!.CopyPixels(tmp, snap.Stride, 0);
+            var bmp = BitmapSource.Create(
+                snap.PixelWidth,
+                snap.PixelHeight,
+                96.0 * sx,
+                96.0 * sy,
+                PixelFormats.Bgra32,
+                null,
+                tmp,
+                snap.Stride);
+            bmp.Freeze();
+            return bmp;
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(tmp);
+        }
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -309,7 +335,7 @@ public partial class CaptureOverlayWindow : Window
                 _annotationLayer.Width = Width;
                 _annotationLayer.Height = Height;
 
-                var sharpBmp = BuildDpiBitmap(_snapshot.Pixels, _dpiScaleX, _dpiScaleY);
+                var sharpBmp = BuildDpiBitmap(_dpiScaleX, _dpiScaleY);
                 _compositedScreenBitmap = sharpBmp;
                 ScreenBackgroundImage.Source = sharpBmp;
                 UpdateMaskGeometry(Rect.Empty);
@@ -1429,8 +1455,8 @@ public partial class CaptureOverlayWindow : Window
         _lastHoverPx = pxPos;
         int px = Math.Clamp((int)Math.Floor(pxPos.X), 0, _snapshot.PixelWidth - 1);
         int py = Math.Clamp((int)Math.Floor(pxPos.Y), 0, _snapshot.PixelHeight - 1);
-        int centerIdx = py * _snapshot.Stride + px * 4;
-        _lastPickedColor = Color.FromRgb(_snapshot.Pixels[centerIdx + 2], _snapshot.Pixels[centerIdx + 1], _snapshot.Pixels[centerIdx]);
+        _snapshot.Bitmap.CopyPixels(new Int32Rect(px, py, 1, 1), _hoverPixelBuf, 4, 0);
+        _lastPickedColor = Color.FromRgb(_hoverPixelBuf[2], _hoverPixelBuf[1], _hoverPixelBuf[0]);
     }
 
     private void UpdateMagnifier(Point dipPos, Point pxPos)
@@ -1451,32 +1477,38 @@ public partial class CaptureOverlayWindow : Window
             const int halfW = 10;
             const int halfH = 7;
 
-            byte[] src = _snapshot.Pixels;
-            int srcStride = _snapshot.Stride;
             int maxX = _snapshot.PixelWidth - 1;
             int maxY = _snapshot.PixelHeight - 1;
+            int minX = Math.Clamp(px - halfW, 0, maxX);
+            int maxX2 = Math.Clamp(px + halfW, 0, maxX);
+            int minY = Math.Clamp(py - halfH, 0, maxY);
+            int maxY2 = Math.Clamp(py + halfH, 0, maxY);
+            int rw = maxX2 - minX + 1;
+            int rh = maxY2 - minY + 1;
+            int srcStride = rw * 4;
+            _snapshot.Bitmap.CopyPixels(new Int32Rect(minX, minY, rw, rh), _magSrcBuf, srcStride, 0);
 
             for (int row = 0; row < magH; row++)
             {
-                int sy = Math.Clamp(py - halfH + row, 0, maxY);
+                int sy = Math.Clamp(py - halfH + row, 0, maxY) - minY;
                 int srcRow = sy * srcStride;
                 int dstRow = row * magW * 4;
                 for (int col = 0; col < magW; col++)
                 {
-                    int sx = Math.Clamp(px - halfW + col, 0, maxX);
+                    int sx = Math.Clamp(px - halfW + col, 0, maxX) - minX;
                     int sIdx = srcRow + sx * 4;
                     int dIdx = dstRow + col * 4;
-                    _magnifierBuf[dIdx] = src[sIdx];
-                    _magnifierBuf[dIdx + 1] = src[sIdx + 1];
-                    _magnifierBuf[dIdx + 2] = src[sIdx + 2];
+                    _magnifierBuf[dIdx] = _magSrcBuf[sIdx];
+                    _magnifierBuf[dIdx + 1] = _magSrcBuf[sIdx + 1];
+                    _magnifierBuf[dIdx + 2] = _magSrcBuf[sIdx + 2];
                     _magnifierBuf[dIdx + 3] = 255;
                 }
             }
 
             _magnifierBmp.WritePixels(new Int32Rect(0, 0, magW, magH), _magnifierBuf, magW * 4, 0);
 
-            int centerIdx = py * srcStride + px * 4;
-            _lastPickedColor = Color.FromRgb(src[centerIdx + 2], src[centerIdx + 1], src[centerIdx]);
+            int centerIdx = (py - minY) * srcStride + (px - minX) * 4;
+            _lastPickedColor = Color.FromRgb(_magSrcBuf[centerIdx + 2], _magSrcBuf[centerIdx + 1], _magSrcBuf[centerIdx]);
             _magnifierSwatchBrush.Color = _lastPickedColor;
 
             MagnifierCoordText.Text = $"X:{px} Y:{py}";
@@ -3141,57 +3173,65 @@ public partial class CaptureOverlayWindow : Window
             WindowService.TryCaptureWindow(target.Handle, out var winPixels, out int pw, out int ph) &&
             winPixels != null && pw > 0 && ph > 0)
         {
-            byte[] merged = new byte[_snapshot.Pixels.Length];
-            Buffer.BlockCopy(_snapshot.Pixels, 0, merged, 0, merged.Length);
-
-            int dstX = (int)Math.Round(rel.X);
-            int dstY = (int)Math.Round(rel.Y);
-            int copyW = Math.Min(pw, _snapshot.PixelWidth - dstX);
-            int copyH = Math.Min(ph, _snapshot.PixelHeight - dstY);
-
-            if (copyW > 0 && copyH > 0)
+            int totalBytes = _snapshot.Stride * _snapshot.PixelHeight;
+            byte[] merged = System.Buffers.ArrayPool<byte>.Shared.Rent(totalBytes);
+            try
             {
-                int srcStride = pw * 4;
-                for (int row = 0; row < copyH; row++)
+                _snapshot.Bitmap.CopyPixels(merged, _snapshot.Stride, 0);
+
+                int dstX = (int)Math.Round(rel.X);
+                int dstY = (int)Math.Round(rel.Y);
+                int copyW = Math.Min(pw, _snapshot.PixelWidth - dstX);
+                int copyH = Math.Min(ph, _snapshot.PixelHeight - dstY);
+
+                if (copyW > 0 && copyH > 0)
                 {
-                    int srcRow = row * srcStride;
-                    int dstRow = (dstY + row) * _snapshot.Stride + dstX * 4;
-                    for (int col = 0; col < copyW; col++)
+                    int srcStride = pw * 4;
+                    for (int row = 0; row < copyH; row++)
                     {
-                        int si = srcRow + col * 4;
-                        int di = dstRow + col * 4;
-                        byte sa = winPixels[si + 3];
-                        if (sa == 0) continue;
-                        if (sa == 255)
+                        int srcRow = row * srcStride;
+                        int dstRow = (dstY + row) * _snapshot.Stride + dstX * 4;
+                        for (int col = 0; col < copyW; col++)
                         {
-                            merged[di] = winPixels[si];
-                            merged[di + 1] = winPixels[si + 1];
-                            merged[di + 2] = winPixels[si + 2];
-                            merged[di + 3] = 255;
-                        }
-                        else
-                        {
-                            int inv = 255 - sa;
-                            merged[di] = (byte)((winPixels[si] * sa + merged[di] * inv) / 255);
-                            merged[di + 1] = (byte)((winPixels[si + 1] * sa + merged[di + 1] * inv) / 255);
-                            merged[di + 2] = (byte)((winPixels[si + 2] * sa + merged[di + 2] * inv) / 255);
-                            merged[di + 3] = 255;
+                            int si = srcRow + col * 4;
+                            int di = dstRow + col * 4;
+                            byte sa = winPixels[si + 3];
+                            if (sa == 0) continue;
+                            if (sa == 255)
+                            {
+                                merged[di] = winPixels[si];
+                                merged[di + 1] = winPixels[si + 1];
+                                merged[di + 2] = winPixels[si + 2];
+                                merged[di + 3] = 255;
+                            }
+                            else
+                            {
+                                int inv = 255 - sa;
+                                merged[di] = (byte)((winPixels[si] * sa + merged[di] * inv) / 255);
+                                merged[di + 1] = (byte)((winPixels[si + 1] * sa + merged[di + 1] * inv) / 255);
+                                merged[di + 2] = (byte)((winPixels[si + 2] * sa + merged[di + 2] * inv) / 255);
+                                merged[di + 3] = 255;
+                            }
                         }
                     }
-                }
 
-                var sharpMerged = BitmapSource.Create(
-                    _snapshot.PixelWidth,
-                    _snapshot.PixelHeight,
-                    96.0 * _dpiScaleX,
-                    96.0 * _dpiScaleY,
-                    PixelFormats.Bgra32,
-                    null,
-                    merged,
-                    _snapshot.Stride);
-                sharpMerged.Freeze();
-                _compositedScreenBitmap = sharpMerged;
-                ScreenBackgroundImage.Source = sharpMerged;
+                    var sharpMerged = BitmapSource.Create(
+                        _snapshot.PixelWidth,
+                        _snapshot.PixelHeight,
+                        96.0 * _dpiScaleX,
+                        96.0 * _dpiScaleY,
+                        PixelFormats.Bgra32,
+                        null,
+                        merged,
+                        _snapshot.Stride);
+                    sharpMerged.Freeze();
+                    _compositedScreenBitmap = sharpMerged;
+                    ScreenBackgroundImage.Source = sharpMerged;
+                }
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(merged);
             }
         }
 
@@ -3656,8 +3696,14 @@ public partial class CaptureOverlayWindow : Window
     private void RestoreFromHistory(CaptureHistoryEntry entry)
     {
         _detectCts?.Cancel();
-        _snapshot = entry.Snapshot;
-        var baseBmp = entry.CompositedBitmap ?? BuildDpiBitmap(_snapshot.Pixels, _dpiScaleX, _dpiScaleY);
+        var loadedSnap = entry.LoadFullSnapshot();
+        if (loadedSnap == null)
+        {
+            ShowColorToast("历史快照原图已被清理，无法恢复");
+            return;
+        }
+        _snapshot = loadedSnap;
+        var baseBmp = entry.LoadFullCompositedBitmap() ?? BuildDpiBitmap(_dpiScaleX, _dpiScaleY);
         _compositedScreenBitmap = baseBmp;
         ScreenBackgroundImage.Source = baseBmp;
 

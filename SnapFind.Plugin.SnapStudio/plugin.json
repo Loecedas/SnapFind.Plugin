@@ -2,7 +2,7 @@
   "id": "SnapFind.Plugin.SnapStudio",
   "name": "截图工坊",
   "nameEn": "SnapStudio",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "离线截图、多图拼图、录屏（MP4/MP3/GIF）与标注钉屏工具。",
   "descriptionEn": "Offline screenshot, collage, screen recording (MP4/MP3/GIF), annotation, and pinning studio.",
   "author": "SnapFind Community",

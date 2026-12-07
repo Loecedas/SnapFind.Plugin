@@ -120,7 +120,13 @@ public sealed class QrPinWindow : Window
             _copyButton.Content = L("复制图片", "Copy");
         };
 
-        Closed += (_, _) => _copyFeedbackTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _copyFeedbackTimer.Stop();
+            _qrImage.Source = null;
+            _currentBitmap = null;
+            Content = null;
+        };
 
         _currentBitmap = BarcodeEncodeEngine.GenerateQrCodeBitmap(_content, 360, _ecLevel);
         _qrImage.Source = _currentBitmap;

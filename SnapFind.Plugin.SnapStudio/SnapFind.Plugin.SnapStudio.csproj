@@ -7,9 +7,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>SnapFind.Plugin.SnapStudio</AssemblyName>
     <RootNamespace>SnapFind.Plugin.SnapStudio</RootNamespace>
-    <Version>1.2.0</Version>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
-    <FileVersion>1.2.0.0</FileVersion>
+    <Version>1.2.1</Version>
+    <AssemblyVersion>1.2.1.0</AssemblyVersion>
+    <FileVersion>1.2.1.0</FileVersion>
     <Description>Offline screenshot, annotation, and pinning studio with window capture, smart mosaic/Gaussian blur redaction, and host OCR.</Description>
   </PropertyGroup>
 
