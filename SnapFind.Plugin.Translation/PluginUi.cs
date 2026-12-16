@@ -70,89 +70,9 @@ internal static class PluginUi
     public static Brush Brush(string key, Color fallback) =>
         Res(key) as Brush ?? new SolidColorBrush(fallback);
 
-    /// <summary>
-    /// 引擎品牌图标（LobeHub icons 官方矢量，颜色固定不随主题变）：
-    /// 哔哩哔哩小电视 #FB7299；微软四色方块 #F25022 / #7FBA00 / #00A4EF / #FFB900。
-    /// 行头用它代替以前的圆点。
-    /// </summary>
-    public static FrameworkElement BrandIcon(TranslationProviderKind kind, double size = 0)
-    {
-        // 草图里哔哩哔哩 15 / 微软 14；行头比草图紧凑，各减 1px 才和草图的比例一致
-        if (size <= 0) size = kind == TranslationProviderKind.Bilibili ? 14 : 13;
-
-        var canvas = new Canvas { Width = 24, Height = 24 };
-
-        if (kind == TranslationProviderKind.Bilibili)
-        {
-            canvas.Children.Add(new Path
-            {
-                Data = Geometry.Parse(
-                    "M4.977 3.561a1.31 1.31 0 111.818-1.884l2.828 2.728c.08.078.149.163.205.254h4.277a1.32 1.32 0 01.205-.254l2.828-2.728a1.31 1.31 0 011.818 1.884L17.82 4.66h.848A5.333 5.333 0 0124 9.992v7.34a5.333 5.333 0 01-5.333 5.334H5.333A5.333 5.333 0 010 17.333V9.992a5.333 5.333 0 015.333-5.333h.781L4.977 3.56zm.356 3.67a2.667 2.667 0 00-2.666 2.667v7.529a2.667 2.667 0 002.666 2.666h13.334a2.667 2.667 0 002.666-2.666v-7.53a2.667 2.667 0 00-2.666-2.666H5.333zm1.334 5.192a1.333 1.333 0 112.666 0v1.192a1.333 1.333 0 11-2.666 0v-1.192zM16 11.09c-.736 0-1.333.597-1.333 1.333v1.192a1.333 1.333 0 102.666 0v-1.192c0-.736-.597-1.333-1.333-1.333z"),
-                // brand-color: 哔哩哔哩品牌粉（LobeHub bilibili-color），品牌色不随主题变
-                Fill = new SolidColorBrush(Color.FromRgb(0xFB, 0x72, 0x99)),
-                Stretch = Stretch.Uniform,
-                Width = 24,
-                Height = 24
-            });
-        }
-        else if (kind == TranslationProviderKind.MicrosoftEdge)
-        {
-            // brand-color: 微软四色方块（LobeHub microsoft-color）
-            AddSquare(canvas, 2.0, 2.0, 0xF2, 0x50, 0x22);       // brand-color 红
-            AddSquare(canvas, 12.508, 2.0, 0x7F, 0xBA, 0x00);    // brand-color 绿
-            AddSquare(canvas, 2.0, 12.508, 0x00, 0xA4, 0xEF);    // brand-color 蓝
-            AddSquare(canvas, 12.508, 12.508, 0xFF, 0xB9, 0x00); // brand-color 黄
-        }
-        else if (kind == TranslationProviderKind.CustomAi)
-        {
-            // 纯矢量四芒星 AI 图标（Lucide Sparkles 风格）
-            canvas.Children.Add(new Path
-            {
-                Data = Geometry.Parse(
-                    "M12 2 L14.6 9.4 L22 12 L14.6 14.6 L12 22 L9.4 14.6 L2 12 L9.4 9.4 Z"),
-                Fill = new SolidColorBrush(Color.FromRgb(0x00, 0x67, 0xC0)),
-                Stretch = Stretch.Uniform,
-                Width = 22,
-                Height = 22
-            });
-        }
-        else
-        {
-            // 本地繁简：没有品牌，用一个中性图形，避免空白
-            var dot = new System.Windows.Shapes.Ellipse
-            {
-                Width = 8,
-                Height = 8,
-                Fill = Brush("TextMuted", Color.FromRgb(0x76, 0x76, 0x76))
-            };
-            Canvas.SetLeft(dot, 8);
-            Canvas.SetTop(dot, 8);
-            canvas.Children.Add(dot);
-        }
-
-        return new Viewbox
-        {
-            Width = size,
-            Height = size,
-            Stretch = Stretch.Uniform,
-            VerticalAlignment = VerticalAlignment.Center,
-            Child = canvas
-        };
-    }
-
-    private static void AddSquare(Canvas canvas, double left, double top, byte r, byte g, byte b)
-    {
-        var square = new System.Windows.Shapes.Rectangle
-        {
-            Width = 9.492,
-            Height = 9.492,
-            // brand-color: 调用方传入微软品牌色（红绿蓝黄）
-            Fill = new SolidColorBrush(Color.FromRgb(r, g, b))
-        };
-        Canvas.SetLeft(square, left);
-        Canvas.SetTop(square, top);
-        canvas.Children.Add(square);
-    }
+    /// <summary>引擎品牌图标（委托 BrandIcons 渲染官方 LobeHub 矢量图标）。</summary>
+    public static FrameworkElement BrandIcon(TranslationProviderKind kind, double size = 0, string? presetId = null) =>
+        BrandIcons.Create(kind, presetId, size);
 
     /// <summary>24 单位几何图形 → 指定尺寸的矢量图标（Uniform 缩放，天然居中）。</summary>
     public static Path Glyph(string geometryKey, double size, string brushKey,

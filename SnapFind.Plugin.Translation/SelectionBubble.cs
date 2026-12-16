@@ -75,6 +75,8 @@ public sealed class SelectionBubble : Window
     private sealed class BubbleTabState
     {
         public string EngineId = "";
+        public TranslationProviderKind Kind;
+        public string ProviderPresetId = "";
         public string ShortName = "";
         public string AccentHex = "#0067C0";
         public bool IsAutoInBubble;
@@ -364,6 +366,8 @@ public sealed class SelectionBubble : Window
             var st = new BubbleTabState
             {
                 EngineId = t.EngineId,
+                Kind = t.Kind,
+                ProviderPresetId = t.ProviderPresetId,
                 ShortName = ShortLabel(t.EngineId, t.DisplayName),
                 AccentHex = t.AccentHex,
                 IsAutoInBubble = true,
@@ -381,6 +385,8 @@ public sealed class SelectionBubble : Window
             var st = new BubbleTabState
             {
                 EngineId = eng.Id,
+                Kind = eng.Kind,
+                ProviderPresetId = _config.ResolveEnginePresetId(eng),
                 ShortName = ShortLabel(eng.Id, dispName),
                 AccentHex = accentHex,
                 IsAutoInBubble = false,
@@ -629,15 +635,9 @@ public sealed class SelectionBubble : Window
             }
             else
             {
-                var dot = new Ellipse
-                {
-                    Width = 6,
-                    Height = 6,
-                    Fill = BrushFromHex(st.AccentHex),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 5, 0)
-                };
-                contentStack.Children.Add(dot);
+                var icon = BrandIcons.Create(st.Kind, st.ProviderPresetId, 12);
+                icon.Margin = new Thickness(0, 0, 5, 0);
+                contentStack.Children.Add(icon);
 
                 var label = new TextBlock
                 {

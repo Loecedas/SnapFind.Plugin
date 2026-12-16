@@ -344,16 +344,10 @@ public sealed partial class SettingsPanel : UserControl
                 FinishDrag(commit: true);
         };
 
-        var dot = new Ellipse
-        {
-            Width = 8,
-            Height = 8,
-            Fill = BrushFromHex(_config.ResolveEngineDisplay(eng, _host).AccentHex),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 0)
-        };
-        Grid.SetColumn(dot, 1);
-        grid.Children.Add(dot);
+        var icon = BrandIcons.CreateForEngine(_config, eng, 15);
+        icon.Margin = new Thickness(0, 0, 7, 0);
+        Grid.SetColumn(icon, 1);
+        grid.Children.Add(icon);
 
         var titleGrid = new Grid
         {
@@ -469,16 +463,10 @@ public sealed partial class SettingsPanel : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var dot = new Ellipse
-        {
-            Width = 8,
-            Height = 8,
-            Fill = BrushFromHex(_config.ResolveEngineDisplay(eng, _host).AccentHex),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 8, 0)
-        };
-        Grid.SetColumn(dot, 0);
-        grid.Children.Add(dot);
+        var icon = BrandIcons.CreateForEngine(_config, eng, 15);
+        icon.Margin = new Thickness(0, 0, 8, 0);
+        Grid.SetColumn(icon, 0);
+        grid.Children.Add(icon);
 
         var titleStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var nameTxt = new TextBlock
@@ -556,9 +544,10 @@ public sealed partial class SettingsPanel : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var dot = new Ellipse { Width = 8, Height = 8, Fill = BrushFromHex(acc.AccentHex), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        Grid.SetColumn(dot, 0);
-        grid.Children.Add(dot);
+        var icon = BrandIcons.Create(TranslationProviderKind.CustomAi, acc.PresetId, 15);
+        icon.Margin = new Thickness(0, 0, 8, 0);
+        Grid.SetColumn(icon, 0);
+        grid.Children.Add(icon);
 
         var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var name = new TextBlock { Text = acc.DisplayName, FontSize = 13, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -603,14 +592,9 @@ public sealed partial class SettingsPanel : UserControl
             if (configured.Contains(preset.Id)) continue;
 
             var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(new Ellipse
-            {
-                Width = 8,
-                Height = 8,
-                Fill = BrushFromHex(preset.AccentHex),
-                Margin = new Thickness(0, 0, 9, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            });
+            FrameworkElement presetIcon = BrandIcons.Create(TranslationProviderKind.CustomAi, preset.Id, 15);
+            presetIcon.Margin = new Thickness(0, 0, 9, 0);
+            row.Children.Add(presetIcon);
             var txt = new TextBlock
             {
                 Text = preset.DisplayName(isEn),
