@@ -445,15 +445,21 @@ public partial class CaptureOverlayWindow : Window
         var cardBorder = new Thickness(1 / sx);
         var cardBorderBrush = new SolidColorBrush(Color.FromRgb(0xD0, 0xD7, 0xDE));
 
+        var osVer = Environment.OSVersion.Version;
+        bool isWin11 = osVer.Major > 10 || (osVer.Major == 10 && osVer.Build >= 22000);
+        if (!isWin11) cardCorner = new CornerRadius(0);
+
         AlignChromeTree(this);
 
-        // 统一使用 4 物理像素圆角与 1 物理像素描边，避免非 100% DPI 下四角发虚
+        // Win11 使用 4 物理像素圆角，Win10 遵循系统直角，配合 1 物理像素描边避免四角发虚
         foreach (var card in new[] { MainToolbarBorder, PropertySubBar, HistoryPopup, SelectingHintPill })
         {
             card.CornerRadius = cardCorner;
             card.BorderThickness = cardBorder;
             card.BorderBrush = cardBorderBrush;
         }
+        MainToolbarBg.CornerRadius = cardCorner;
+        PropertySubBarBg.CornerRadius = cardCorner;
         SnapPadding(MainToolbarBorder, 6, 4);
         SnapPadding(PropertySubBar, 8, 5);
         SnapPadding(SelectingHintPill, 12, 6);

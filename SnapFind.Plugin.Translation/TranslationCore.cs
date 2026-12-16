@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -17,6 +18,9 @@ namespace SnapFind.Plugin.Translation;
 /// <summary>一条翻译结果的来源。</summary>
 public enum TranslationProviderKind
 {
+    /// <summary>用户自定义的 OpenAI 兼容 AI 模型通道（DeepSeek / Kimi / OpenAI / Gemini 等）。</summary>
+    CustomAi,
+
     /// <summary>哔哩哔哩 Index-Translate（OpenAI 兼容 chat/completions）。</summary>
     Bilibili,
 
@@ -52,12 +56,51 @@ public sealed class TranslationRequest
     public bool UseMicrosoftEdge { get; set; }
 
     public string BilibiliModel { get; set; } = TranslationModels.Default;
+
+    public bool UseCustomAi { get; set; }
+
+    public string CustomAiProviderId { get; set; } = AiProviders.DefaultProviderId;
+
+    public string CustomAiDisplayName { get; set; } = "DeepSeek";
+
+    public string CustomAiBaseUrl { get; set; } = "";
+
+    public string CustomAiApiKey { get; set; } = "";
+
+    public string CustomAiModel { get; set; } = "";
+
+    public string CustomAiSystemPrompt { get; set; } = "";
+
+    /// <summary>v1.3 多引擎有序目标列表；非空时按该列表并发执行并保序返回（支持同/不同服务商的多 AI 模型并行）。</summary>
+    public List<TranslationTargetSpec> Targets { get; set; } = new();
+}
+
+/// <summary>单个执行目标：描述一次并发翻译中的具体引擎（内置通道或某个 AI 服务商下的指定模型）。</summary>
+public sealed class TranslationTargetSpec
+{
+    public string EngineId { get; init; } = "";
+    public TranslationProviderKind Kind { get; init; }
+    public string DisplayName { get; init; } = "";
+    public string ModelName { get; init; } = "";
+    public string AccentHex { get; init; } = "#0067C0";
+    public string ProviderPresetId { get; init; } = AiProviders.DefaultProviderId;
+    public string BaseUrl { get; init; } = "";
+    public string ApiKey { get; init; } = "";
+    public string SystemPrompt { get; init; } = "";
 }
 
 /// <summary>单个通道的翻译结果。失败也要返回一条，窗口按通道分区展示。</summary>
 public sealed class ProviderTranslation
 {
+    public string EngineId { get; init; } = "";
+
     public TranslationProviderKind Kind { get; init; }
+
+    public string DisplayName { get; init; } = "";
+
+    public string ModelName { get; init; } = "";
+
+    public string AccentHex { get; init; } = "#0067C0";
 
     public bool Success { get; init; }
 
@@ -74,6 +117,7 @@ public static class TranslationService
 {
     private const string BilibiliEndpoint = "https://index-translate.bilibili.com/v1/chat/completions";
     private const string EdgeEndpoint = "https://edge.microsoft.com/translate/translatetext";
+    private const int CustomAiTimeoutSeconds = 30;
     private const int BilibiliTimeoutSeconds = 20;
     private const int EdgeTimeoutSeconds = 10;
     private const string BrowserUserAgent =
@@ -85,6 +129,7 @@ public static class TranslationService
     private static readonly object EdgeClientLock = new();
     private static HttpClient? _edgeClient;
     private static HttpClient? _bilibiliClient;
+    private static HttpClient? _customAiClient;
 
     /// <summary>按 request 的开关跑翻译；返回的列表顺序为 Bilibili → MicrosoftEdge → LocalScript。</summary>
     public static async Task<IReadOnlyList<ProviderTranslation>> RunAsync(
@@ -98,11 +143,46 @@ public static class TranslationService
         // 单独 \r 会被服务端当空白，多段/列表内容就会被挤成一大段。
         request.Text = NormalizeBreaks(request.Text);
 
+        string targetCode = request.TargetLanguage ?? Languages.AutoCode;
+        bool isLocalScript = string.Equals(targetCode, "s2t", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(targetCode, "t2s", StringComparison.OrdinalIgnoreCase);
+
+        if (!isLocalScript && request.Targets is { Count: > 0 })
+        {
+            List<Task<ProviderTranslation>> targetTasks = new();
+            foreach (TranslationTargetSpec spec in request.Targets)
+            {
+                targetTasks.Add(RunTargetAsync(request, spec, cancellationToken));
+            }
+
+            Dictionary<string, ProviderTranslation> byEngine = new(StringComparer.OrdinalIgnoreCase);
+            while (targetTasks.Count > 0)
+            {
+                Task<ProviderTranslation> done = await Task.WhenAny(targetTasks);
+                targetTasks.Remove(done);
+                ProviderTranslation result = AlignParagraphs(request.Text, await done);
+                if (!string.IsNullOrEmpty(result.EngineId)) byEngine[result.EngineId] = result;
+                try { onResult?.Invoke(result); } catch { }
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            List<ProviderTranslation> orderedTargets = new();
+            foreach (TranslationTargetSpec spec in request.Targets)
+            {
+                if (byEngine.TryGetValue(spec.EngineId, out ProviderTranslation? res))
+                    orderedTargets.Add(res);
+            }
+            return orderedTargets;
+        }
+
         List<Task<ProviderTranslation>> tasks = new();
         foreach (TranslationProviderKind kind in PlannedProviders(request))
         {
             switch (kind)
             {
+                case TranslationProviderKind.CustomAi:
+                    tasks.Add(RunCustomAiAsync(request, cancellationToken));
+                    break;
                 case TranslationProviderKind.Bilibili:
                     tasks.Add(RunBilibiliAsync(request, cancellationToken));
                     break;
@@ -115,8 +195,6 @@ public static class TranslationService
             }
         }
 
-        // 谁先回来先给谁回调：两条通道并行跑，快的通道 ~1s 就能先显示，
-        // 不必等最慢的那条（用户感受上的「慢」主要来自这里）。
         List<ProviderTranslation> finished = new();
         while (tasks.Count > 0)
         {
@@ -129,17 +207,13 @@ public static class TranslationService
         }
 
         ProviderTranslation[] results = finished.ToArray();
-
-        // 固定输出顺序：Bilibili → MicrosoftEdge → LocalScript。
         Dictionary<TranslationProviderKind, ProviderTranslation> byKind = new();
-        foreach (ProviderTranslation result in results)
-        {
-            byKind[result.Kind] = result;
-        }
+        foreach (ProviderTranslation result in results) byKind[result.Kind] = result;
 
         List<ProviderTranslation> ordered = new();
         foreach (TranslationProviderKind kind in new[]
                  {
+                     TranslationProviderKind.CustomAi,
                      TranslationProviderKind.Bilibili,
                      TranslationProviderKind.MicrosoftEdge,
                      TranslationProviderKind.LocalScript
@@ -162,6 +236,7 @@ public static class TranslationService
         }
 
         List<TranslationProviderKind> planned = new();
+        if (request?.UseCustomAi == true) planned.Add(TranslationProviderKind.CustomAi);
         if (request?.UseBilibili == true) planned.Add(TranslationProviderKind.Bilibili);
         if (request?.UseMicrosoftEdge == true) planned.Add(TranslationProviderKind.MicrosoftEdge);
         return planned;
@@ -216,7 +291,11 @@ public static class TranslationService
 
         return new ProviderTranslation
         {
+            EngineId = result.EngineId,
             Kind = result.Kind,
+            DisplayName = result.DisplayName,
+            ModelName = result.ModelName,
+            AccentHex = result.AccentHex,
             Success = result.Success,
             Text = tightened,
             Error = result.Error,
@@ -315,6 +394,206 @@ public static class TranslationService
         }
 
         return result.Trim();
+    }
+
+    // ─────────────────────────── 自定义 OpenAI 兼容 AI 通道 ───────────────────────────
+
+    private static HttpClient GetCustomAiClient()
+    {
+        if (_customAiClient != null) return _customAiClient;
+        lock (EdgeClientLock)
+        {
+            _customAiClient ??= new HttpClient { Timeout = TimeSpan.FromSeconds(CustomAiTimeoutSeconds) };
+            return _customAiClient;
+        }
+    }
+
+    private static async Task<ProviderTranslation> RunTargetAsync(
+        TranslationRequest parent,
+        TranslationTargetSpec spec,
+        CancellationToken ct)
+    {
+        ProviderTranslation raw = spec.Kind switch
+        {
+            TranslationProviderKind.CustomAi => await RunCustomAiAsync(new TranslationRequest
+            {
+                Text = parent.Text,
+                SourceLanguage = parent.SourceLanguage,
+                TargetLanguage = parent.TargetLanguage,
+                UseCustomAi = true,
+                CustomAiProviderId = spec.ProviderPresetId,
+                CustomAiDisplayName = spec.DisplayName,
+                CustomAiBaseUrl = spec.BaseUrl,
+                CustomAiApiKey = spec.ApiKey,
+                CustomAiModel = spec.ModelName,
+                CustomAiSystemPrompt = spec.SystemPrompt
+            }, ct).ConfigureAwait(false),
+            TranslationProviderKind.Bilibili => await RunBilibiliAsync(new TranslationRequest
+            {
+                Text = parent.Text,
+                SourceLanguage = parent.SourceLanguage,
+                TargetLanguage = parent.TargetLanguage,
+                UseBilibili = true,
+                BilibiliModel = string.IsNullOrWhiteSpace(spec.ModelName) ? parent.BilibiliModel : spec.ModelName
+            }, ct).ConfigureAwait(false),
+            TranslationProviderKind.MicrosoftEdge => await RunEdgeAsync(parent, ct).ConfigureAwait(false),
+            _ => await RunLocalScriptAsync(parent, ct).ConfigureAwait(false)
+        };
+
+        return new ProviderTranslation
+        {
+            EngineId = spec.EngineId,
+            Kind = raw.Kind,
+            DisplayName = spec.DisplayName,
+            ModelName = spec.ModelName,
+            AccentHex = spec.AccentHex,
+            Success = raw.Success,
+            Text = raw.Text,
+            Error = raw.Error,
+            ElapsedMs = raw.ElapsedMs
+        };
+    }
+
+    private static async Task<ProviderTranslation> RunCustomAiAsync(TranslationRequest request, CancellationToken ct)
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        try
+        {
+            AiProviderPreset preset = AiProviders.Find(request.CustomAiProviderId);
+            string baseUrl = string.IsNullOrWhiteSpace(request.CustomAiBaseUrl)
+                ? preset.DefaultBaseUrl
+                : request.CustomAiBaseUrl.Trim();
+            string endpoint = AiProviders.ResolveChatCompletionsUrl(baseUrl);
+            if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint, UriKind.Absolute, out _))
+            {
+                stopwatch.Stop();
+                return Fail(TranslationProviderKind.CustomAi, stopwatch, "API URL not configured");
+            }
+
+            string model = string.IsNullOrWhiteSpace(request.CustomAiModel)
+                ? preset.DefaultModel
+                : request.CustomAiModel.Trim();
+            if (string.IsNullOrWhiteSpace(model))
+            {
+                stopwatch.Stop();
+                return Fail(TranslationProviderKind.CustomAi, stopwatch, "Model ID not configured");
+            }
+
+            (string? text, string? err) = await TranslateCustomAiUnitAsync(
+                endpoint,
+                request.CustomAiApiKey,
+                model,
+                request.CustomAiSystemPrompt,
+                request.Text,
+                request.TargetLanguage,
+                ct).ConfigureAwait(false);
+
+            if (!string.IsNullOrWhiteSpace(err))
+            {
+                stopwatch.Stop();
+                return Fail(TranslationProviderKind.CustomAi, stopwatch, err);
+            }
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                stopwatch.Stop();
+                return Fail(TranslationProviderKind.CustomAi, stopwatch, "empty response");
+            }
+
+            if (LostLayout(request.Text, text))
+            {
+                text = await TranslateLineByLineAsync(request.Text,
+                    async (line, token) =>
+                    {
+                        (string? part, _) = await TranslateCustomAiUnitAsync(
+                            endpoint, request.CustomAiApiKey, model, request.CustomAiSystemPrompt,
+                            line, request.TargetLanguage, token).ConfigureAwait(false);
+                        return part;
+                    },
+                    ct).ConfigureAwait(false);
+            }
+
+            stopwatch.Stop();
+            return new ProviderTranslation
+            {
+                Kind = TranslationProviderKind.CustomAi,
+                Success = true,
+                Text = text ?? string.Empty,
+                ElapsedMs = ElapsedMs(stopwatch)
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            stopwatch.Stop();
+            return Fail(TranslationProviderKind.CustomAi, stopwatch, MapNetworkError(ex, CustomAiTimeoutSeconds));
+        }
+    }
+
+    private static async Task<(string? Text, string? Error)> TranslateCustomAiUnitAsync(
+        string endpoint,
+        string? apiKey,
+        string model,
+        string? customSystemPrompt,
+        string text,
+        string targetCode,
+        CancellationToken ct)
+    {
+        string resolved = Languages.ResolveTargetCode(targetCode, text ?? string.Empty);
+        string targetName = Languages.PromptTargetName(resolved);
+
+        string systemPrompt = !string.IsNullOrWhiteSpace(customSystemPrompt)
+            ? customSystemPrompt.Trim() + $"\nTarget language: {targetName}. Output only the translation."
+            : $"You are a professional translator. Translate the user text into {targetName}. Output ONLY the translated text without explanations or markdown wrappers, and strictly preserve paragraphs, line breaks, and list formatting.";
+
+        var payload = new
+        {
+            model,
+            messages = new[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = (text ?? string.Empty).Trim() }
+            },
+            temperature = 0.2
+        };
+
+        string jsonBody = JsonSerializer.Serialize(payload);
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
+        };
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        }
+
+        using HttpResponseMessage response = await GetCustomAiClient().SendAsync(req, ct).ConfigureAwait(false);
+        string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            string codeMsg = $"HTTP {(int)response.StatusCode}";
+            try
+            {
+                using JsonDocument errDoc = JsonDocument.Parse(body);
+                if (errDoc.RootElement.TryGetProperty("error", out JsonElement errObj) &&
+                    errObj.ValueKind == JsonValueKind.Object &&
+                    errObj.TryGetProperty("message", out JsonElement msgEl) &&
+                    msgEl.ValueKind == JsonValueKind.String)
+                {
+                    string detail = (msgEl.GetString() ?? "").Trim();
+                    if (!string.IsNullOrEmpty(detail))
+                        codeMsg = detail.Length > 80 ? $"{codeMsg}: {detail[..80]}…" : $"{codeMsg}: {detail}";
+                }
+            }
+            catch { }
+            return (null, codeMsg);
+        }
+
+        string? extracted = ExtractBilibiliContent(body);
+        return (StripThink(extracted ?? string.Empty), null);
     }
 
     // ─────────────────────────── 哔哩哔哩通道 ───────────────────────────

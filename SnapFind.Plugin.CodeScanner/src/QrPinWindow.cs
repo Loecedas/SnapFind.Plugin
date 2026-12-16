@@ -59,11 +59,13 @@ public sealed class QrPinWindow : Window
             ResizeBorderThickness = new Thickness(0),
             GlassFrameThickness = new Thickness(0),
             UseAeroCaptionButtons = false,
-            CornerRadius = new CornerRadius(8, 8, 0, 0)
+            CornerRadius = new CornerRadius(0)
         });
 
         SourceInitialized += (_, _) =>
         {
+            var v = Environment.OSVersion.Version;
+            if (v.Major < 10 || (v.Major == 10 && v.Build < 22000)) return;
             try
             {
                 var hwnd = new WindowInteropHelper(this).Handle;

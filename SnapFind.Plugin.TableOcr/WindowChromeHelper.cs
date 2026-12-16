@@ -1,8 +1,10 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -14,6 +16,27 @@ namespace SnapFind.Plugin.TableOcr;
 /// </summary>
 internal static class WindowChromeHelper
 {
+    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWCP_ROUND = 2;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>仅 Win11 (Build 22000+) 支持 DWM 原生圆角，Win10 保持系统直角。</summary>
+    public static void ApplySystemCorner(Window window)
+    {
+        var v = Environment.OSVersion.Version;
+        if (v.Major < 10 || (v.Major == 10 && v.Build < 22000)) return;
+
+        try
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            int corner = DWMWCP_ROUND;
+            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+        }
+        catch { }
+    }
     public static readonly SolidColorBrush CloseHoverBrush = CreateFrozenBrush(0xE8, 0x11, 0x23);
     public static readonly SolidColorBrush HoverBgFallback = CreateFrozenBrush(0xF1, 0xF5, 0xF9);
     public static readonly SolidColorBrush PinnedBgFallback = CreateFrozenBrush(0xEE, 0xF6, 0xFF);
@@ -146,6 +169,15 @@ internal static class WindowChromeHelper
     {
         var template = new ControlTemplate(typeof(Button));
 
+        var gridFactory = new FrameworkElementFactory(typeof(Grid));
+        gridFactory.SetValue(FrameworkElement.UseLayoutRoundingProperty, true);
+        gridFactory.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+
+        // 底层只画背景，上层只画描边，避免单 Border 在圆角拐角处出现内外接缝发虚
+        var bgFactory = new FrameworkElementFactory(typeof(Border), "Bg");
+        bgFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        bgFactory.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+
         var borderFactory = new FrameworkElementFactory(typeof(Border), "Bd");
         borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
         borderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(1));
@@ -156,22 +188,25 @@ internal static class WindowChromeHelper
         presenterFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         presenterFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         borderFactory.AppendChild(presenterFactory);
-        template.VisualTree = borderFactory;
+
+        gridFactory.AppendChild(bgFactory);
+        gridFactory.AppendChild(borderFactory);
+        template.VisualTree = gridFactory;
 
         if (isClose)
         {
             var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, CloseHoverBrush, "Bd"));
+            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, CloseHoverBrush, "Bg"));
             template.Triggers.Add(hoverTrigger);
         }
         else
         {
             var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, HoverBrush, "Bd"));
+            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, HoverBrush, "Bg"));
             template.Triggers.Add(hoverTrigger);
 
             var pinnedTrigger = new Trigger { Property = FrameworkElement.TagProperty, Value = "pinned" };
-            pinnedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, PinnedBgBrush, "Bd"));
+            pinnedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, PinnedBgBrush, "Bg"));
             pinnedTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, PinnedBorderBrush, "Bd"));
             template.Triggers.Add(pinnedTrigger);
         }

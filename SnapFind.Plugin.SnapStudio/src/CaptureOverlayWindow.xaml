@@ -243,24 +243,31 @@
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="UseLayoutRounding" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="5"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        <Grid UseLayoutRounding="True" SnapsToDevicePixels="True">
+                            <Border x:Name="bgBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="5" />
+                            <Border x:Name="Bd"
+                                    Background="Transparent"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="5"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBg}" />
+                                <Setter TargetName="bgBorder" Property="Background" Value="{DynamicResource ThemeHoverBg}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeBorderBrush}" />
+                                <Setter TargetName="bgBorder" Property="Background" Value="{DynamicResource ThemeBorderBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -783,14 +790,19 @@
                     Orientation="Vertical"
                     Visibility="Collapsed">
 
-            <Border x:Name="MainToolbarBorder"
-                    Background="{DynamicResource ThemeCardBg}"
-                    BorderBrush="{DynamicResource ThemeBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="4"
-                    Padding="6,4"
-                    UseLayoutRounding="True"
-                    SnapsToDevicePixels="True">
+            <Grid UseLayoutRounding="True" SnapsToDevicePixels="True">
+                <Border x:Name="MainToolbarBg"
+                        Background="{DynamicResource ThemeCardBg}"
+                        CornerRadius="4"
+                        Visibility="{Binding Visibility, ElementName=MainToolbarBorder}" />
+                <Border x:Name="MainToolbarBorder"
+                        Background="Transparent"
+                        BorderBrush="{DynamicResource ThemeBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="6,4"
+                        UseLayoutRounding="True"
+                        SnapsToDevicePixels="True">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border x:Name="ToolbarDragGrip"
                             Background="Transparent"
@@ -1049,19 +1061,27 @@
                     </Button>
                     </StackPanel>
                 </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
 
-            <Border x:Name="PropertySubBar"
-                    HorizontalAlignment="Left"
-                    Margin="0,5,0,0"
-                    Visibility="Collapsed"
-                    Background="{DynamicResource ThemeCardBg}"
-                    BorderBrush="{DynamicResource ThemeBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="8,5"
-                    UseLayoutRounding="True"
-                    SnapsToDevicePixels="True">
+            <Grid HorizontalAlignment="Left"
+                  UseLayoutRounding="True"
+                  SnapsToDevicePixels="True">
+                <Border x:Name="PropertySubBarBg"
+                        Background="{DynamicResource ThemeCardBg}"
+                        CornerRadius="6"
+                        Margin="0,5,0,0"
+                        Visibility="{Binding Visibility, ElementName=PropertySubBar}" />
+                <Border x:Name="PropertySubBar"
+                        Margin="0,5,0,0"
+                        Visibility="Collapsed"
+                        Background="Transparent"
+                        BorderBrush="{DynamicResource ThemeBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,5"
+                        UseLayoutRounding="True"
+                        SnapsToDevicePixels="True">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     
                     <StackPanel x:Name="VectorPropsPanel" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1129,7 +1149,8 @@
                                    Margin="10,0,0,0" />
                     </StackPanel>
                 </StackPanel>
-            </Border>
+                </Border>
+            </Grid>
         </StackPanel>
                                         <Popup x:Name="ColorPickerPopup"
                StaysOpen="False"

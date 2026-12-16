@@ -127,8 +127,8 @@ internal sealed class CollageWindow : Window
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 44,
-            CornerRadius = new CornerRadius(8),
-            GlassFrameThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = new Thickness(0),
             ResizeBorderThickness = new Thickness(6),
             UseAeroCaptionButtons = false
         });
@@ -1727,24 +1727,33 @@ internal sealed class CollageWindow : Window
     private static ControlTemplate CreateRoundedButtonTemplate(double cornerRadius, Color normalBg, Color hoverBg, Color borderColor)
     {
         var tpl = new ControlTemplate(typeof(Button));
-        var borderFactory = new FrameworkElementFactory(typeof(Border));
-        borderFactory.Name = "Bd";
+        var gridFactory = new FrameworkElementFactory(typeof(Grid));
+        gridFactory.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+        gridFactory.SetValue(FrameworkElement.UseLayoutRoundingProperty, true);
+
+        // 底层只画实心背景，上层只画描边，避免单 Border 在圆角拐角处出现内外接缝发虚
+        var bgFactory = new FrameworkElementFactory(typeof(Border), "Bg");
+        bgFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
+        bgFactory.SetValue(Border.BackgroundProperty, new SolidColorBrush(normalBg));
+
+        var borderFactory = new FrameworkElementFactory(typeof(Border), "Bd");
         borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(cornerRadius));
-        borderFactory.SetValue(Border.BackgroundProperty, new SolidColorBrush(normalBg));
+        borderFactory.SetValue(Border.BackgroundProperty, Brushes.Transparent);
         borderFactory.SetValue(Border.BorderBrushProperty, new SolidColorBrush(borderColor));
         borderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(borderColor == Colors.Transparent ? 0 : 1));
         borderFactory.SetValue(Border.PaddingProperty, new System.Windows.TemplateBindingExtension(Control.PaddingProperty));
-        borderFactory.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-        borderFactory.SetValue(FrameworkElement.UseLayoutRoundingProperty, true);
 
         var cpFactory = new FrameworkElementFactory(typeof(ContentPresenter));
         cpFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
         cpFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         borderFactory.AppendChild(cpFactory);
-        tpl.VisualTree = borderFactory;
+
+        gridFactory.AppendChild(bgFactory);
+        gridFactory.AppendChild(borderFactory);
+        tpl.VisualTree = gridFactory;
 
         var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(hoverBg), "Bd"));
+        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new SolidColorBrush(hoverBg), "Bg"));
         tpl.Triggers.Add(hoverTrigger);
 
         return tpl;

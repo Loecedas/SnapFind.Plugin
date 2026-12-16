@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -32,9 +31,6 @@ internal sealed class ModelDownloadWindow : Window
     private readonly Button _secButton;
     private readonly Button _actButton;
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-
     public ModelDownloadWindow(string pluginDataDir)
     {
         _pluginDataDir = pluginDataDir;
@@ -57,20 +53,10 @@ internal sealed class ModelDownloadWindow : Window
             ResizeBorderThickness = new Thickness(6),
             GlassFrameThickness = new Thickness(0),
             UseAeroCaptionButtons = false,
-            CornerRadius = new CornerRadius(8, 8, 0, 0)
+            CornerRadius = new CornerRadius(0)
         });
 
-        SourceInitialized += (_, _) =>
-        {
-            try
-            {
-                var hwnd = new WindowInteropHelper(this).Handle;
-                if (hwnd == IntPtr.Zero) return;
-                int corner = 2;
-                _ = DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
-            }
-            catch { }
-        };
+        SourceInitialized += (_, _) => WindowChromeHelper.ApplySystemCorner(this);
 
         var root = new StackPanel();
 

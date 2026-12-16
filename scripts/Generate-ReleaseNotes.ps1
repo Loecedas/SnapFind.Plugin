@@ -84,10 +84,16 @@ if ($updated.Count -gt 0) {
     $labels = $updated | ForEach-Object { "**$($_.Name)** (``v$($_.Version)``)" }
     $lines.Add("> **本次更新**：" + ($labels -join "、"))
     $lines.Add("")
+}
+
+$others = @($plugins | Where-Object { $updatedDirs -notcontains $_.Dir })
+$notePlugins = @($updated) + @($others)
+
+if ($notePlugins.Count -gt 0) {
     $lines.Add("## 更新内容")
     $lines.Add("")
 
-    foreach ($item in $updated) {
+    foreach ($item in $notePlugins) {
         $section = Get-ChangelogSection -Path (Join-Path $item.Path "CHANGELOG.md") -Version $item.Version
         $lines.Add("### [**$($item.Name)**]($($item.DocUrl)) ``v$($item.Version)``")
         $lines.Add("")

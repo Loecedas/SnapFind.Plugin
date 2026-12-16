@@ -2,9 +2,9 @@
   "id": "SnapFind.Plugin.Translation",
   "name": "智能翻译",
   "nameEn": "Smart Translate",
-  "version": "1.1.1",
-  "description": "联网双引擎翻译助手：支持识别结果就地翻译、划词气泡与独立翻译窗。",
-  "descriptionEn": "Dual-engine online translator: inline result translation, selection bubble, and standalone window.",
+  "version": "1.2.0",
+  "description": "多引擎并发翻译助手：支持 OCR 翻译、划词气泡与独立翻译窗，兼容内置引擎及自定义 AI 服务。",
+  "descriptionEn": "Multi-engine translator for OCR, selection bubble, and standalone window, supporting built-in and custom AI providers.",
   "author": "SnapFind Community",
   "apiVersion": 2,
   "hotkeysInSettings": true,
@@ -31,113 +31,19 @@
     }
   ],
   "features": [
-    "结果窗口内嵌译文（可复制）",
-    "划词气泡即按即显",
-    "哔哩哔哩 Index-Translate",
-    "微软 Edge 翻译",
-    "失败自动接替与重试",
-    "繁简互转"
+    "多引擎并发对比（自动翻译 / 点开再译）",
+    "独立窗口与划词气泡分场景路由",
+    "9 大官方预设 + 无限自定义 OpenAI 兼容服务商",
+    "结果窗口内嵌译文与划词气泡即按即显",
+    "哔哩哔哩 Index-Translate 与微软 Edge 翻译",
+    "繁简互转与自定义提示词"
   ],
   "featuresEn": [
-    "Inline translation with copy",
-    "Selection bubble appears instantly",
-    "Bilibili Index-Translate",
-    "Microsoft Edge translation",
-    "Automatic fallback and retry",
-    "Traditional/Simplified conversion"
-  ],
-  "settings": [
-    {
-      "key": "channels",
-      "type": "group",
-      "label": "通道",
-      "labelEn": "Channels",
-      "items": [
-        {
-          "key": "useBilibili",
-          "type": "bool",
-          "label": "哔哩哔哩 Index-Translate",
-          "labelEn": "Bilibili Index-Translate",
-          "description": "优先使用 · 无需 Key · 中文译文最自然",
-          "descriptionEn": "Primary · No key required · Most natural Chinese",
-          "default": true
-        },
-        {
-          "key": "bilibiliModel",
-          "type": "enum",
-          "label": "翻译模型",
-          "labelEn": "Translation model",
-          "description": "只作用于哔哩哔哩通道 · 单次约 1500 字上限",
-          "descriptionEn": "Applies to Bilibili channel only · ~1500 chars limit",
-          "values": [
-            "Index-Translate-2B",
-            "Index-Translate-9B",
-            "Index-Translate-35B-A3B"
-          ],
-          "default": "Index-Translate-9B"
-        },
-        {
-          "key": "useMicrosoftEdge",
-          "type": "bool",
-          "label": "微软 Edge 翻译",
-          "labelEn": "Microsoft Edge translation",
-          "description": "失败时接替 · 快、能吃长文本 · 译文偏直译",
-          "descriptionEn": "Fallback · Fast, handles long text · More literal",
-          "default": false
-        }
-      ]
-    },
-    {
-      "key": "selection",
-      "type": "group",
-      "label": "划词",
-      "labelEn": "Selection",
-      "items": [
-        {
-          "key": "bubbleShowSource",
-          "type": "bool",
-          "label": "气泡显示原文",
-          "labelEn": "Show source in bubble",
-          "description": "默认收起，点「原文」展开对照",
-          "descriptionEn": "Collapsed by default; click Source to expand",
-          "default": false
-        },
-        {
-          "key": "clipboardFallback",
-          "type": "bool",
-          "label": "读不到选区时",
-          "labelEn": "Clipboard fallback",
-          "description": "会短暂读写一次系统剪贴板（Win+V 历史里会留痕）",
-          "descriptionEn": "Temporarily reads/writes system clipboard (leaves Win+V history)",
-          "default": false
-        }
-      ]
-    },
-    {
-      "key": "hotkeys",
-      "type": "group",
-      "label": "快捷键",
-      "labelEn": "Hotkeys",
-      "items": [
-        {
-          "key": "open-translator",
-          "type": "hotkey",
-          "label": "打开翻译窗口",
-          "labelEn": "Open translator",
-          "description": "点框直接按组合键 · Backspace 清除 · Esc 取消",
-          "descriptionEn": "Click and press shortcut · Backspace clears · Esc cancels",
-          "default": "Control,Alt,Shift,T"
-        },
-        {
-          "key": "translate-selection",
-          "type": "hotkey",
-          "label": "划词翻译",
-          "labelEn": "Translate selection",
-          "description": "同上；未绑定时热键不生效",
-          "descriptionEn": "Same as above; inactive when unbound",
-          "default": ""
-        }
-      ]
-    }
+    "Multi-engine concurrent comparison (auto / on-demand)",
+    "Independent window & bubble scene routing",
+    "9 official presets + unlimited custom OpenAI-compatible providers",
+    "Inline OCR translation and instant selection bubble",
+    "Bilibili Index-Translate & Microsoft Edge",
+    "Traditional/Simplified conversion & custom prompt"
   ]
 }

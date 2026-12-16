@@ -39,7 +39,7 @@ public sealed class SnapStudioPlugin : IPlugin, IUiContribution, IPluginCommandP
         Id = "SnapFind.Plugin.SnapStudio",
         Name = "截图工坊",
         NameEn = "SnapStudio",
-        Version = "1.2.1",
+        Version = "1.2.2",
         Description = "离线截图、多图拼图、录屏（MP4/MP3/GIF）与标注钉屏工具。",
         DescriptionEn = "Offline screenshot, collage, screen recording (MP4/MP3/GIF), annotation, and pinning studio.",
         Author = "SnapFind Community",
