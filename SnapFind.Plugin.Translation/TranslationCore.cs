@@ -102,6 +102,8 @@ public sealed class ProviderTranslation
 
     public string AccentHex { get; init; } = "#0067C0";
 
+    public string ProviderPresetId { get; init; } = "";
+
     public bool Success { get; init; }
 
     public string Text { get; init; } = "";
@@ -296,6 +298,7 @@ public static class TranslationService
             DisplayName = result.DisplayName,
             ModelName = result.ModelName,
             AccentHex = result.AccentHex,
+            ProviderPresetId = result.ProviderPresetId,
             Success = result.Success,
             Text = tightened,
             Error = result.Error,
@@ -447,6 +450,7 @@ public static class TranslationService
             DisplayName = spec.DisplayName,
             ModelName = spec.ModelName,
             AccentHex = spec.AccentHex,
+            ProviderPresetId = spec.ProviderPresetId,
             Success = raw.Success,
             Text = raw.Text,
             Error = raw.Error,

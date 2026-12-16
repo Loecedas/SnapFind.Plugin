@@ -992,6 +992,13 @@ public sealed class PluginConfig
         return (Loc.L(host, "自定义 AI", "Custom AI"), eng.Model, "#0067C0");
     }
 
+    public string ResolveEnginePresetId(TranslationEngineItem eng)
+    {
+        if (eng.Kind != TranslationProviderKind.CustomAi) return "";
+        AiProviderAccount? acc = AiProvidersList.FirstOrDefault(p => string.Equals(p.Uid, eng.ProviderUid, StringComparison.OrdinalIgnoreCase));
+        return acc?.PresetId ?? "";
+    }
+
     public TranslationTargetSpec? ToTargetSpec(TranslationEngineItem eng, IHostServices? host)
     {
         if (!IsEngineUsable(eng)) return null;

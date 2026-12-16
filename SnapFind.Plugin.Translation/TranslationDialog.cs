@@ -56,6 +56,8 @@ public sealed class TranslationDialog : Window
     private sealed class CardSlot
     {
         public string EngineId = "";
+        public TranslationProviderKind Kind;
+        public string ProviderPresetId = "";
         public string DisplayName = "";
         public string ModelName = "";
         public string AccentHex = "#0067C0";
@@ -123,6 +125,8 @@ public sealed class TranslationDialog : Window
             Content = _cardsHost,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            FocusVisualStyle = null,
             Margin = new Thickness(16, 8, 16, 0),
             MaxHeight = Math.Max(220, Math.Min(460, workHeight * 0.48))
         };
@@ -538,6 +542,8 @@ public sealed class TranslationDialog : Window
             var slot = new CardSlot
             {
                 EngineId = eng.Id,
+                Kind = eng.Kind,
+                ProviderPresetId = _config.ResolveEnginePresetId(eng),
                 DisplayName = dispName,
                 ModelName = modelLbl,
                 AccentHex = accentHex,
@@ -594,15 +600,9 @@ public sealed class TranslationDialog : Window
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        var dot = new Ellipse
-        {
-            Width = 8,
-            Height = 8,
-            Fill = BrushFromHex(slot.AccentHex),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 7, 0)
-        };
-        leftPanel.Children.Add(dot);
+        var icon = BrandIcons.Create(slot.Kind, slot.ProviderPresetId, 14);
+        icon.Margin = new Thickness(0, 0, 7, 0);
+        leftPanel.Children.Add(icon);
 
         var nameText = new TextBlock
         {
