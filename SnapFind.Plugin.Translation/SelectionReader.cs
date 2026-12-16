@@ -183,7 +183,7 @@ internal static class SelectionReader
     }
 
     [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
+    public static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
@@ -210,4 +210,45 @@ internal static class SelectionReader
     {
         public int left, top, right, bottom;
     }
+}
+
+internal static class SelectionGrab
+{
+    private const int VkControl = 0x11;
+    private const int VkMenu = 0x12;
+    private const int VkShift = 0x10;
+    private const int VkLWin = 0x5B;
+    private const int VkRWin = 0x5C;
+    private const byte VkC = 0x43;
+    private const uint KeyEventFKeyUp = 0x0002;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    public static IntPtr GetForegroundWindow() => SelectionReader.GetForegroundWindow();
+
+    public static async System.Threading.Tasks.Task WaitForModifiersReleasedAsync(int timeoutMs = 600)
+    {
+        int elapsed = 0;
+        while (elapsed < timeoutMs)
+        {
+            if (!IsPressed(VkControl) && !IsPressed(VkMenu) && !IsPressed(VkShift) && !IsPressed(VkLWin) && !IsPressed(VkRWin))
+                return;
+            await System.Threading.Tasks.Task.Delay(25);
+            elapsed += 25;
+        }
+    }
+
+    public static void SimulateCopy()
+    {
+        keybd_event((byte)VkControl, 0, 0, UIntPtr.Zero);
+        keybd_event(VkC, 0, 0, UIntPtr.Zero);
+        keybd_event(VkC, 0, KeyEventFKeyUp, UIntPtr.Zero);
+        keybd_event((byte)VkControl, 0, KeyEventFKeyUp, UIntPtr.Zero);
+    }
+
+    private static bool IsPressed(int vKey) => (GetAsyncKeyState(vKey) & 0x8000) != 0;
 }

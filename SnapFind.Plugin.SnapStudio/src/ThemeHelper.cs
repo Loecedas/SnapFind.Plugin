@@ -111,8 +111,12 @@ public static class ThemeHelper
             int dark = IsDarkTheme() ? 1 : 0;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
-            int corner = DWMWCP_ROUND;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+            var v = Environment.OSVersion.Version;
+            if (v.Major > 10 || (v.Major == 10 && v.Build >= 22000))
+            {
+                int corner = DWMWCP_ROUND;
+                _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+            }
         }
         catch { }
     }

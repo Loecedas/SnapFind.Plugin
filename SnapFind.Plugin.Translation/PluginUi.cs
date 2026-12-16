@@ -103,6 +103,19 @@ internal static class PluginUi
             AddSquare(canvas, 2.0, 12.508, 0x00, 0xA4, 0xEF);    // brand-color 蓝
             AddSquare(canvas, 12.508, 12.508, 0xFF, 0xB9, 0x00); // brand-color 黄
         }
+        else if (kind == TranslationProviderKind.CustomAi)
+        {
+            // 纯矢量四芒星 AI 图标（Lucide Sparkles 风格）
+            canvas.Children.Add(new Path
+            {
+                Data = Geometry.Parse(
+                    "M12 2 L14.6 9.4 L22 12 L14.6 14.6 L12 22 L9.4 14.6 L2 12 L9.4 9.4 Z"),
+                Fill = new SolidColorBrush(Color.FromRgb(0x00, 0x67, 0xC0)),
+                Stretch = Stretch.Uniform,
+                Width = 22,
+                Height = 22
+            });
+        }
         else
         {
             // 本地繁简：没有品牌，用一个中性图形，避免空白

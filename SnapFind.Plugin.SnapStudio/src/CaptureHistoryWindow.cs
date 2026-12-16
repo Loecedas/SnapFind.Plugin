@@ -60,8 +60,8 @@ public sealed class CaptureHistoryWindow : Window
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
             CaptionHeight = 36,
-            CornerRadius = new CornerRadius(8),
-            GlassFrameThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(0),
+            GlassFrameThickness = new Thickness(0),
             ResizeBorderThickness = new Thickness(6),
             UseAeroCaptionButtons = false
         });

@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -18,24 +18,14 @@ using SnapFind.Plugin.Abstractions;
 namespace SnapFind.Plugin.Translation;
 
 /// <summary>
-/// 划词翻译气泡。
-///
-/// 三条与 v1.6.x 不同的原则：
-/// 1. **按下热键的同一帧就显形**。旧版等译文回来才 Show，实测要 1.1–1.5 秒，这段时间屏幕上什么都没有，
-///    用户会以为热键没生效、再按一次，两个气泡互相关闭。现在先出骨架 + 方向 + 进度，译文到了原地替换。
-/// 2. **不靠点正文复制**。旧版点一下正文就复制并 400ms 后关窗，误触即丢失。现在复制 / 置顶 / 关闭
-///    是四个显式图标，复制之后气泡留着（设置里可改）。
-/// 3. **失败要给出路**。旧版全失败只剩「翻译失败」四个字，复制按钮还是坏的。现在给
-///    「重试 / 复制原文 / 在窗口中打开」三个出口。
+/// 划词翻译气泡（v1.3.0）：
+/// 完整保留原版 v1.2.1 紧凑单译文正文 + 底部单行标签秒切结构，避免纵向堆叠撑高遮挡正文；
+/// 底部标签栏支持「自动并发引擎」秒切与「+ 模型」按需请求（加载后带 × 可移除），
+/// 并在超出单行宽度时自动显现左右整项翻页箭头（不超出一行不显示箭头，且绝不半截截断标签）。
 /// </summary>
 public sealed class SelectionBubble : Window
 {
     private const double AnchorGap = 8;
-    private const double MaxHeightRatio = 0.75;
-    private const double ChromeReserve = 150.0;
-    private const double MinBodyHeight = 80.0;
-    private const double MinAnchorSpace = 220.0;
-    private const double MinWindowHeight = 150.0;
     private const double BubbleWidth = 460;
     private const double BubbleMinWidth = 380;
     private const int DeactivateGraceMs = 300;
@@ -51,50 +41,65 @@ public sealed class SelectionBubble : Window
     private readonly TextBlock _dirText;
     private readonly StackPanel _loading;
     private readonly ScrollViewer _bodyScroll;
-    private readonly StackPanel _bodyHost;
-    private readonly TextBlock _body;
+    private readonly TextBlock _bodyText;
     private readonly Border _sourcePanel;
     private readonly TextBlock _sourceBlock;
     private readonly TextBlock _sourceToggle;
-    private readonly StackPanel _tabs;
-    private readonly StackPanel _actions;
-    private readonly TextBlock _status;
+    private readonly Grid _tabsBar;
+    private readonly Button _leftArrow;
+    private readonly Button _rightArrow;
+    private readonly StackPanel _tabsPanel;
+    private readonly TextBlock _statusText;
+    private ToggleButton? _pinButton;
 
-    private readonly List<ProviderTranslation> _successes = new();
-    private readonly List<RadioButton> _tabButtons = new();
+    private readonly Dictionary<string, BubbleTabState> _tabStates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _tabOrder = new();
+    private string _activeId = "";
+    private int _pageStart;
 
     private CancellationTokenSource? _cts;
-    private IDisposable? _languageSubscription;
-    private string _copiedText = "";
-    private int _active;
-    private bool _syncingTabs;
     private bool _sourceVisible;
-    private bool _userMoved;
     private bool _pinned;
-    private ToggleButton? _pinButton;
-    private DateTime _requestStarted;
     private bool _placed;
-    private bool _placeAbove;
-    private bool _placeCentered;
-    private double _anchorTop, _anchorBottom, _anchorLeft;
-    private double _workLeft, _workTop, _workRight, _workBottom;
-    private double _spaceBudget;
     private bool _closed;
     private bool _closing;
-    private DispatcherTimer? _focusWatch;
+    private bool _wasForeground;
+    private DateTime _shownAt = DateTime.MaxValue;
     private IntPtr _ownHwnd = IntPtr.Zero;
-    private IntPtr _mouseHook = IntPtr.Zero;
-    private LowLevelMouseProc? _mouseHookProc;
+    private DispatcherTimer? _focusWatch;
 
-    public SelectionBubble(IHostServices host, PluginConfig config, TranslationRequest request, string sourceText,
-        Rect? selectionBounds = null, Action<string>? openInWindow = null)
+    private const string GeoOpenWindow = "M18 13 V19 A2 2 0 0 1 16 21 H5 A2 2 0 0 1 3 19 V8 A2 2 0 0 1 5 6 H11 M15 3 H21 V9 M10 14 L21 3";
+    private const string GeoChevronLeft = "M15 18 L9 12 L15 6";
+    private const string GeoChevronRight = "M9 18 L15 12 L9 6";
+
+    private sealed class BubbleTabState
+    {
+        public string EngineId = "";
+        public string ShortName = "";
+        public string AccentHex = "#0067C0";
+        public bool IsAutoInBubble;
+        public bool Loaded;
+        public bool Loading;
+        public bool Success;
+        public string Translation = "";
+        public string Error = "";
+    }
+
+    public SelectionBubble(
+        IHostServices host,
+        PluginConfig config,
+        TranslationRequest request,
+        string sourceText,
+        Rect? selectionBounds = null,
+        Action<string>? openInWindow = null)
     {
         _host = host;
         _config = config;
         _request = request;
-        _sourceText = sourceText;
+        _sourceText = sourceText ?? "";
         _selectionBounds = selectionBounds;
         _openInWindow = openInWindow;
+        _config.EnsureNormalized(_host);
 
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -111,61 +116,105 @@ public sealed class SelectionBubble : Window
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
 
-        _dirText = PluginUi.Text("", 11.5, "TextSecondary", wrap: false);
+        _dirText = PluginUi.Text(BuildDirectionLabel(), 12, "TextSecondary", FontWeights.Medium, wrap: false);
         _dirText.TextTrimming = TextTrimming.CharacterEllipsis;
+        _dirText.VerticalAlignment = VerticalAlignment.Center;
         _dirText.Margin = new Thickness(6, 0, 6, 0);
-
 
         _loading = BuildSkeleton();
 
-        _body = PluginUi.Text("", 14, "TextMain");
-        _body.LineHeight = 20;
+        _bodyText = PluginUi.Text("", 14, "TextMain");
+        _bodyText.LineHeight = 22;
 
-        _sourceBlock = PluginUi.Text(_sourceText, 12.5, "TextMuted");
-        _sourceBlock.LineHeight = 19;
-        _sourceBlock.Margin = new Thickness(0, 8, 0, 0);
+        _sourceBlock = PluginUi.Text(_sourceText, 12, "TextMuted");
+        _sourceBlock.LineHeight = 18;
 
-        _sourcePanel = new Border { Visibility = Visibility.Collapsed, Child = _sourceBlock };
+        _sourcePanel = new Border
+        {
+            Visibility = _config.BubbleShowSource ? Visibility.Visible : Visibility.Collapsed,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 8, 0, 0),
+            Margin = new Thickness(0, 8, 0, 0),
+            Child = _sourceBlock
+        };
         _sourcePanel.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
-        _sourcePanel.BorderThickness = new Thickness(0, 1, 0, 0);
-        _sourcePanel.Padding = new Thickness(0, 8, 0, 0);
-        _sourcePanel.Margin = new Thickness(0, 8, 0, 0);
+        _sourceVisible = _config.BubbleShowSource;
 
-        _bodyHost = new StackPanel();
-        _bodyHost.Children.Add(_body);
-        _bodyHost.Children.Add(_sourcePanel);
+        var bodyHost = new StackPanel();
+        bodyHost.Children.Add(_bodyText);
+        bodyHost.Children.Add(_sourcePanel);
 
         _bodyScroll = new ScrollViewer
         {
-            Content = _bodyHost,
+            Content = bodyHost,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Focusable = false,
-            Margin = new Thickness(0, 8, 0, 0),
+            Margin = new Thickness(0, 9, 0, 0),
+            MaxHeight = Math.Max(140, SystemParameters.WorkArea.Height * 0.42),
             Visibility = Visibility.Collapsed
         };
 
-        _sourceToggle = PluginUi.Text("", 11.5, "TextMuted", wrap: false);
+        _sourceToggle = PluginUi.Text(SourceToggleLabel(), 11.5, "TextMuted", wrap: false);
         _sourceToggle.Cursor = Cursors.Hand;
-        _sourceToggle.Margin = new Thickness(0, 9, 0, 0);
+        _sourceToggle.Margin = new Thickness(0, 8, 0, 0);
         _sourceToggle.Visibility = Visibility.Collapsed;
         _sourceToggle.MouseLeftButtonDown += (_, e) =>
         {
-            ToggleSource();
+            _sourceVisible = !_sourceVisible;
+            _sourcePanel.Visibility = _sourceVisible ? Visibility.Visible : Visibility.Collapsed;
+            _sourceToggle.Text = SourceToggleLabel();
             e.Handled = true;
         };
 
-        _tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
+        // 底部单行标签栏：仅当超出一行时才显示左右整项翻页箭头
+        _leftArrow = CreateArrowButton(GeoChevronLeft, Loc.L(_host, "上一项", "Previous"), () =>
+        {
+            if (_pageStart > 0) { _pageStart--; LayoutWholeTabs(); }
+        });
+        _rightArrow = CreateArrowButton(GeoChevronRight, Loc.L(_host, "下一项", "Next"), () =>
+        {
+            if (_pageStart < _tabOrder.Count - 1) { _pageStart++; LayoutWholeTabs(); }
+        });
+        _tabsPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
 
-        _actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
-        _status = PluginUi.Text("", 11, "TextMuted", wrap: false);
-        _status.Visibility = Visibility.Collapsed;
+        _tabsBar = new Grid
+        {
+            Margin = new Thickness(0, 9, 0, 0),
+            Visibility = Visibility.Collapsed
+        };
+        _tabsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _tabsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _tabsBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        Grid.SetColumn(_leftArrow, 0);
+        Grid.SetColumn(_tabsPanel, 1);
+        Grid.SetColumn(_rightArrow, 2);
+        _tabsBar.Children.Add(_leftArrow);
+        _tabsBar.Children.Add(_tabsPanel);
+        _tabsBar.Children.Add(_rightArrow);
+
+        var tabsSepWrap = new Border
+        {
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 8, 0, 0),
+            Child = _tabsBar
+        };
+        tabsSepWrap.SetResourceReference(Border.BorderBrushProperty, "BorderLight");
+
+        _statusText = PluginUi.Text("", 11, "TextMuted", wrap: false);
+        _statusText.Margin = new Thickness(0, 6, 0, 0);
+        _statusText.Visibility = Visibility.Collapsed;
 
         _frame = new Border
         {
             CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(12, 10, 12, 10)
+            Padding = new Thickness(13, 10, 13, 11)
         };
         _frame.SetResourceReference(Border.BackgroundProperty, "CardBg");
         _frame.SetResourceReference(Border.BorderBrushProperty, "DialogBorder");
@@ -175,68 +224,83 @@ public sealed class SelectionBubble : Window
         root.Children.Add(_loading);
         root.Children.Add(_bodyScroll);
         root.Children.Add(_sourceToggle);
-        root.Children.Add(_tabs);
-        root.Children.Add(_actions);
-        root.Children.Add(_status);
+        root.Children.Add(tabsSepWrap);
+        root.Children.Add(_statusText);
         _frame.Child = root;
         Content = _frame;
 
-        UpdateStaticTexts();
-        _languageSubscription = _host.OnLanguageChanged(_ => UpdateStaticTexts());
+        InitTabStates();
+
         Closed += OnClosed;
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape) CloseSafely();
-        };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) CloseSafely(); };
         Deactivated += (_, _) =>
         {
             if (_pinned) return;
             if ((DateTime.UtcNow - _shownAt).TotalMilliseconds < DeactivateGraceMs) return;
             CloseSafely();
         };
-
-        // Deactivated 不够可靠：这个气泡和宿主的 OCR 窗口都是 Topmost，两个 Topmost 窗口之间
-        // 切换激活时，Windows 不一定会给这边发 Deactivated（尤其气泡从没真正抢到过焦点的时候），
-        // 实测表现就是“点别处、切到别的窗口，气泡一直不关”。改用轮询前台窗口句柄兜底，
-        // 不依赖 WPF 的激活事件，谁是前台窗口由 Win32 直接查。
         Loaded += (_, _) =>
         {
             Activate();
             _ownHwnd = new WindowInteropHelper(this).Handle;
-            InstallMouseHook();
-            _focusWatch = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromMilliseconds(120)
-            };
+            if (_ownHwnd != IntPtr.Zero && SelectionGrab.GetForegroundWindow() == _ownHwnd)
+                _wasForeground = true;
+
+            _focusWatch = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(140) };
             _focusWatch.Tick += (_, _) =>
             {
                 if (_pinned || _closed || _closing) return;
                 if ((DateTime.UtcNow - _shownAt).TotalMilliseconds < DeactivateGraceMs) return;
-                if (_ownHwnd != IntPtr.Zero && SelectionGrab.GetForegroundWindow() != _ownHwnd) CloseSafely();
+
+                IntPtr fg = SelectionGrab.GetForegroundWindow();
+                if (_ownHwnd != IntPtr.Zero && fg == _ownHwnd)
+                {
+                    _wasForeground = true;
+                    return;
+                }
+
+                // 仅当气泡曾成功获得前台焦点后再失去焦点时自动关闭；
+                // 若因 Windows 前台锁未能自动激活，则仅在用户点击气泡外部时关闭，避免 300ms 秒退。
+                if (_wasForeground)
+                {
+                    CloseSafely();
+                    return;
+                }
+
+                if (IsMouseClickedOutside()) CloseSafely();
             };
             _focusWatch.Start();
         };
     }
 
-    private DateTime _shownAt = DateTime.MaxValue;
-
-    // ───────────────────────────── 构建 ─────────────────────────────
+    // ───────────────────────────── 构建与初始化 ─────────────────────────────
 
     private FrameworkElement BuildHeader()
     {
-        var header = new Grid { Background = Brushes.Transparent };
+        var header = new Grid { Background = Brushes.Transparent, Cursor = Cursors.SizeAll };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         FrameworkElement icon = PluginUi.Glyph("GeoLanguages", 14, "BrandBlue");
+        icon.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(icon, 0);
         header.Children.Add(icon);
 
         Grid.SetColumn(_dirText, 1);
         header.Children.Add(_dirText);
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+
+        if (_openInWindow != null)
+        {
+            var openBtn = CreateSmallVectorButton(GeoOpenWindow, Loc.L(_host, "在独立窗口打开对比", "Open in translator window"), () =>
+            {
+                _openInWindow.Invoke(_sourceText);
+                CloseSafely();
+            });
+            actions.Children.Add(openBtn);
+        }
 
         _pinButton = new ToggleButton
         {
@@ -247,20 +311,15 @@ public sealed class SelectionBubble : Window
             FocusVisualStyle = null,
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
-            Content = PluginUi.Glyph("GeoPin", 14, "TextSecondary", 1.8, followForeground: true)
+            ToolTip = Loc.L(_host, "固定气泡", "Pin bubble"),
+            Content = PluginUi.Glyph("GeoPin", 13.5, "TextSecondary", 1.8, followForeground: true),
+            Template = ParsePinTemplate()
         };
         _pinButton.SetResourceReference(Control.ForegroundProperty, "TextSecondary");
-        _pinButton.Template = ToggleTemplate();
-        _pinButton.Click += (_, _) =>
-        {
-            _pinned = _pinButton.IsChecked == true;
-            UpdateStaticTexts();
-        };
-        AutomationProperties.SetName(_pinButton, Loc.L(_host, "固定气泡", "Pin bubble"));
-        _pinButton.ToolTip = Loc.L(_host, "固定：点到别处不关闭", "Pin: keep open when unfocused");
+        _pinButton.Click += (_, _) => { _pinned = _pinButton.IsChecked == true; };
         actions.Children.Add(_pinButton);
 
-        actions.Children.Add(PluginUi.IconButton("GeoCopy", Loc.L(_host, "复制译文", "Copy translation"), CopyBody));
+        actions.Children.Add(PluginUi.IconButton("GeoCopy", Loc.L(_host, "复制译文", "Copy translation"), CopyActiveBody));
         actions.Children.Add(PluginUi.IconButton("GeoClose", Loc.L(_host, "关闭（Esc）", "Close (Esc)"), CloseSafely, danger: true));
 
         Grid.SetColumn(actions, 2);
@@ -269,44 +328,12 @@ public sealed class SelectionBubble : Window
         header.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (FindAncestor<ButtonBase>(e.OriginalSource as DependencyObject) != null) return;
-            try
-            {
-                _userMoved = true;
-                DragMove();
-            }
-            catch (InvalidOperationException) { }
+            try { DragMove(); } catch (InvalidOperationException) { }
         };
 
-        header.Cursor = Cursors.SizeAll;
         return header;
     }
 
-    private static ControlTemplate ToggleTemplate()
-    {
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.Name = "bg";
-        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-
-        var template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = border };
-
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("ThemeHoverBg")) { TargetName = "bg" });
-        template.Triggers.Add(hover);
-
-        var on = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
-        on.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("BrandBlue")));
-        on.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("BrandBlueSoft")) { TargetName = "bg" });
-        template.Triggers.Add(on);
-
-        return template;
-    }
-
-    /// <summary>两条 3px 轨道：按「已用时 / 预期用时」推进，先回来的先落定。</summary>
     private StackPanel BuildSkeleton()
     {
         var panel = new StackPanel { Margin = new Thickness(0, 10, 0, 2) };
@@ -316,26 +343,82 @@ public sealed class SelectionBubble : Window
             {
                 Height = 9,
                 CornerRadius = new CornerRadius(5),
-                Margin = new Thickness(0, i == 0 ? 0 : 9, i == 0 ? 36 : 96, 0)
+                Margin = new Thickness(0, i == 0 ? 0 : 8, i == 0 ? 32 : 90, 0)
             };
             line.SetResourceReference(Border.BackgroundProperty, "BorderLight");
             panel.Children.Add(line);
         }
-
-        TextBlock note = PluginUi.Text("", 11, "TextMuted", wrap: false);
-        note.Margin = new Thickness(0, 10, 0, 0);
-        note.Name = "SkeletonNote";
-        panel.Children.Add(note);
         return panel;
     }
 
-    // ───────────────────────────── 生命周期 ─────────────────────────────
+    private void InitTabStates()
+    {
+        _tabStates.Clear();
+        _tabOrder.Clear();
 
-    /// <summary>立刻显形（骨架），不等译文。</summary>
+        var autoBubbleIds = new HashSet<string>(_request.Targets.Select(t => t.EngineId), StringComparer.OrdinalIgnoreCase);
+
+        // 1) 自动在气泡并发运行的引擎排最前
+        foreach (TranslationTargetSpec t in _request.Targets)
+        {
+            var st = new BubbleTabState
+            {
+                EngineId = t.EngineId,
+                ShortName = ShortLabel(t.EngineId, t.DisplayName),
+                AccentHex = t.AccentHex,
+                IsAutoInBubble = true,
+                Loading = true
+            };
+            _tabStates[t.EngineId] = st;
+            _tabOrder.Add(t.EngineId);
+        }
+
+        // 2) 其余已配置但未自动运行的引擎作为按需「+ 标签」排在后面
+        foreach (TranslationEngineItem eng in _config.Engines)
+        {
+            if (!_config.IsEngineUsable(eng) || autoBubbleIds.Contains(eng.Id)) continue;
+            var (dispName, _, accentHex) = _config.ResolveEngineDisplay(eng, _host);
+            var st = new BubbleTabState
+            {
+                EngineId = eng.Id,
+                ShortName = ShortLabel(eng.Id, dispName),
+                AccentHex = accentHex,
+                IsAutoInBubble = false,
+                Loaded = false
+            };
+            _tabStates[eng.Id] = st;
+            _tabOrder.Add(eng.Id);
+        }
+
+        if (_tabOrder.Count > 0) _activeId = _tabOrder[0];
+    }
+
+    private string ShortLabel(string engineId, string displayName)
+    {
+        if (string.Equals(engineId, "builtin:bilibili", StringComparison.OrdinalIgnoreCase))
+            return Loc.L(_host, "哔哩哔哩", "Bilibili");
+        if (string.Equals(engineId, "builtin:edge", StringComparison.OrdinalIgnoreCase))
+            return "Edge";
+        return displayName;
+    }
+
+    private string BuildDirectionLabel()
+    {
+        string detected = Loc.L(_host, Languages.DetectNameZh(_sourceText), Languages.DetectNameEn(_sourceText));
+        string tgtCode = Languages.ResolveTargetCode(Languages.AutoCode, _sourceText);
+        LanguageOption tgt = Languages.Find(tgtCode);
+        return $"{detected} → {Loc.L(_host, tgt.ZhName, tgt.EnName)}";
+    }
+
+    private string SourceToggleLabel() =>
+        _sourceVisible ? Loc.L(_host, "隐藏原文", "Hide source") : Loc.L(_host, "显示原文", "Show source");
+
+    // ───────────────────────────── 呈现与翻译 ─────────────────────────────
+
     public void Present()
     {
         if (_placed) return;
-
+        _placed = true;
         try
         {
             Opacity = 0;
@@ -343,7 +426,7 @@ public sealed class SelectionBubble : Window
             Top = -32000;
             Show();
             UpdateLayout();
-            PlaceOnce();
+            PlaceNearSelection();
             Opacity = 1;
             _shownAt = DateTime.UtcNow;
         }
@@ -352,710 +435,555 @@ public sealed class SelectionBubble : Window
             _closed = true;
             return;
         }
+        _ = RunInitialTranslationAsync();
+    }
 
-        _requestStarted = DateTime.UtcNow;
+    private void PlaceNearSelection()
+    {
+        Rect wa = SystemParameters.WorkArea;
+        double w = ActualWidth > 0 ? ActualWidth : BubbleWidth;
+        double h = ActualHeight > 0 ? ActualHeight : 160;
 
-        _ = TranslateAsync();
+        PresentationSource? src = PresentationSource.FromVisual(this);
+        double scaleX = src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+        double scaleY = src?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+
+        double left, top;
+        if (_selectionBounds.HasValue && _selectionBounds.Value.Width > 0)
+        {
+            Rect raw = _selectionBounds.Value;
+            Rect b = new Rect(raw.Left / scaleX, raw.Top / scaleY, raw.Width / scaleX, raw.Height / scaleY);
+            left = Math.Max(wa.Left + 8, Math.Min(b.Left, wa.Right - w - 8));
+            top = b.Bottom + AnchorGap;
+            if (top + h > wa.Bottom - 8)
+            {
+                top = Math.Max(wa.Top + 8, b.Top - h - AnchorGap);
+            }
+        }
+        else
+        {
+            Point cursor = GetCursorPos(out WinPoint pt)
+                ? new Point(pt.X, pt.Y)
+                : new Point(wa.Left + wa.Width / 2, wa.Top + wa.Height / 2);
+            double cx = cursor.X / scaleX;
+            double cy = cursor.Y / scaleY;
+
+            left = Math.Max(wa.Left + 8, Math.Min(cx - w / 3, wa.Right - w - 8));
+            top = cy + 18;
+            if (top + h > wa.Bottom - 8) top = Math.Max(wa.Top + 8, cy - h - 18);
+        }
+
+        Left = left;
+        Top = top;
+    }
+
+    private async Task RunInitialTranslationAsync()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        CancellationToken ct = _cts.Token;
+
+        if (_request.Targets.Count == 0)
+        {
+            _loading.Visibility = Visibility.Collapsed;
+            _bodyScroll.Visibility = Visibility.Visible;
+            _bodyText.Text = Loc.L(_host, "尚未启用划词翻译引擎，请前往插件设置开启", "No selection bubble engines enabled");
+            return;
+        }
+
+        bool firstArrived = false;
+        try
+        {
+            var progress = new Progress<ProviderTranslation>(item =>
+            {
+                if (_closed || ct.IsCancellationRequested) return;
+                if (!_tabStates.TryGetValue(item.EngineId ?? "", out BubbleTabState? st))
+                    st = _tabStates.Values.FirstOrDefault(s => s.IsAutoInBubble && s.Loading);
+                if (st == null) return;
+
+                st.Loading = false;
+                st.Loaded = true;
+                st.Success = item.Success;
+                st.Translation = item.Text ?? "";
+                st.Error = item.Error ?? "";
+
+                if (!firstArrived && st.Success)
+                {
+                    firstArrived = true;
+                    // 若主译文尚未返回，先切到当前已成功的；若主译文返回则优先展示主译文
+                    if (!_tabStates.TryGetValue(_activeId, out BubbleTabState? cur) || !cur.Success)
+                        _activeId = st.EngineId;
+                }
+                RefreshBodyAndTabs();
+            });
+
+            await TranslationService.RunAsync(_request, ct, item => ((IProgress<ProviderTranslation>)progress).Report(item));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!_closed)
+            {
+                _loading.Visibility = Visibility.Collapsed;
+                _bodyScroll.Visibility = Visibility.Visible;
+                _bodyText.Text = ex.Message;
+            }
+        }
+
+        if (!_closed) RefreshBodyAndTabs();
+    }
+
+    private async Task LoadOnDemandTabAsync(BubbleTabState st)
+    {
+        if (st.Loading) return;
+        st.Loading = true;
+        st.Loaded = true;
+        _activeId = st.EngineId;
+        RefreshBodyAndTabs();
+
+        try
+        {
+            TranslationRequest req = _config.BuildSingleEngineRequest(_host, st.EngineId, _sourceText, Languages.AutoCode, Languages.AutoCode);
+            var progress = new Progress<ProviderTranslation>(item =>
+            {
+                if (_closed) return;
+                st.Loading = false;
+                st.Success = item.Success;
+                st.Translation = item.Text ?? "";
+                st.Error = item.Error ?? "";
+                RefreshBodyAndTabs();
+            });
+            await TranslationService.RunAsync(req, _cts?.Token ?? CancellationToken.None, item => ((IProgress<ProviderTranslation>)progress).Report(item));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!_closed)
+            {
+                st.Loading = false;
+                st.Success = false;
+                st.Error = ex.Message;
+                RefreshBodyAndTabs();
+            }
+        }
+    }
+
+    // ───────────────────────────── 渲染正文与底部整项翻页标签 ─────────────────────────────
+
+    private void RefreshBodyAndTabs()
+    {
+        if (_tabStates.TryGetValue(_activeId, out BubbleTabState? active))
+        {
+            if (active.Loading)
+            {
+                _loading.Visibility = Visibility.Visible;
+                _bodyScroll.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                _loading.Visibility = Visibility.Collapsed;
+                _bodyScroll.Visibility = Visibility.Visible;
+                _sourceToggle.Visibility = Visibility.Visible;
+                _bodyText.Text = active.Success
+                    ? active.Translation
+                    : (string.IsNullOrWhiteSpace(active.Error) ? Loc.L(_host, "翻译失败", "Translation failed") : active.Error);
+            }
+        }
+
+        RebuildTabsUI();
+    }
+
+    private void RebuildTabsUI()
+    {
+        _tabsPanel.Children.Clear();
+        if (_tabOrder.Count <= 1)
+        {
+            _tabsBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _tabsBar.Visibility = Visibility.Visible;
+
+        foreach (string id in _tabOrder)
+        {
+            if (!_tabStates.TryGetValue(id, out BubbleTabState? st)) continue;
+            bool isOnDemandIdle = !st.IsAutoInBubble && !st.Loaded;
+            bool isActive = string.Equals(id, _activeId, StringComparison.OrdinalIgnoreCase);
+
+            var contentStack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            if (isOnDemandIdle)
+            {
+                var plusTxt = new TextBlock
+                {
+                    Text = "+ " + st.ShortName,
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                plusTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+                contentStack.Children.Add(plusTxt);
+            }
+            else
+            {
+                var dot = new Ellipse
+                {
+                    Width = 6,
+                    Height = 6,
+                    Fill = BrushFromHex(st.AccentHex),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 5, 0)
+                };
+                contentStack.Children.Add(dot);
+
+                var label = new TextBlock
+                {
+                    Text = st.ShortName,
+                    FontSize = 11.5,
+                    FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                label.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "BrandBlue" : "TextSecondary");
+                contentStack.Children.Add(label);
+
+                // 按需加载进来的项右侧附带 × 移除按钮
+                if (!st.IsAutoInBubble && st.Loaded)
+                {
+                    var rmBtn = new Button
+                    {
+                        Content = "×",
+                        Width = 15,
+                        Height = 15,
+                        Margin = new Thickness(4, 0, 0, 0),
+                        Padding = new Thickness(0),
+                        FontSize = 11,
+                        Background = Brushes.Transparent,
+                        BorderThickness = new Thickness(0),
+                        Cursor = Cursors.Hand,
+                        Focusable = false,
+                        ToolTip = Loc.L(_host, "从当前气泡移除", "Remove from bubble"),
+                        Template = ParseMiniBtnTemplate()
+                    };
+                    rmBtn.SetResourceReference(Control.ForegroundProperty, "TextMuted");
+                    rmBtn.Click += (_, e) =>
+                    {
+                        e.Handled = true;
+                        st.Loaded = false;
+                        st.Loading = false;
+                        st.Success = false;
+                        st.Translation = "";
+                        if (string.Equals(_activeId, st.EngineId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _activeId = _tabOrder.FirstOrDefault(x => _tabStates[x].IsAutoInBubble) ?? _tabOrder[0];
+                        }
+                        RefreshBodyAndTabs();
+                    };
+                    contentStack.Children.Add(rmBtn);
+                }
+            }
+
+            var tabBtn = new Button
+            {
+                Height = 24,
+                Padding = new Thickness(9, 0, 9, 0),
+                Margin = new Thickness(0, 0, 6, 0),
+                Cursor = Cursors.Hand,
+                Focusable = false,
+                BorderThickness = new Thickness(1),
+                Content = contentStack,
+                Template = ParseTabButtonTemplate(isOnDemandIdle)
+            };
+            if (isActive)
+            {
+                tabBtn.SetResourceReference(Control.BackgroundProperty, "BrandBlueSoft");
+                tabBtn.SetResourceReference(Control.BorderBrushProperty, "BrandBlue");
+            }
+            else if (isOnDemandIdle)
+            {
+                tabBtn.Background = Brushes.Transparent;
+                tabBtn.SetResourceReference(Control.BorderBrushProperty, "BorderLight");
+            }
+            else
+            {
+                tabBtn.SetResourceReference(Control.BackgroundProperty, "ThemeHoverBg");
+                tabBtn.BorderBrush = Brushes.Transparent;
+            }
+
+            tabBtn.Click += (_, _) =>
+            {
+                if (isOnDemandIdle) _ = LoadOnDemandTabAsync(st);
+                else
+                {
+                    _activeId = st.EngineId;
+                    RefreshBodyAndTabs();
+                }
+            };
+            _tabsPanel.Children.Add(tabBtn);
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(LayoutWholeTabs));
+    }
+
+    /// <summary>
+    /// 整项翻页排版：
+    /// 1) 所有标签总宽度 ≤ 可用宽度时，隐藏左右箭头；
+    /// 2) 超出一行时显示 ‹ / › 箭头，并按完整标签项步进显示，绝不将任一标签截断一半。
+    /// </summary>
+    private void LayoutWholeTabs()
+    {
+        if (_tabsPanel.Children.Count == 0) return;
+
+        double totalBarWidth = _tabsBar.ActualWidth > 40 ? _tabsBar.ActualWidth : (BubbleWidth - 28);
+        var items = _tabsPanel.Children.OfType<FrameworkElement>().ToList();
+        var widths = new double[items.Count];
+        double totalNeed = 0;
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            items[i].Visibility = Visibility.Visible;
+            items[i].Measure(new Size(double.PositiveInfinity, 24));
+            widths[i] = items[i].DesiredSize.Width;
+            totalNeed += widths[i];
+        }
+
+        if (totalNeed <= totalBarWidth + 1)
+        {
+            _leftArrow.Visibility = Visibility.Collapsed;
+            _rightArrow.Visibility = Visibility.Collapsed;
+            _pageStart = 0;
+            return;
+        }
+
+        _leftArrow.Visibility = Visibility.Visible;
+        _rightArrow.Visibility = Visibility.Visible;
+        double availWithArrows = Math.Max(80, totalBarWidth - 22 - 22 - 8);
+
+        _pageStart = Math.Clamp(_pageStart, 0, Math.Max(0, items.Count - 1));
+        double used = 0;
+        int endIdx = _pageStart;
+
+        for (int i = 0; i < items.Count; i++) items[i].Visibility = Visibility.Collapsed;
+        for (int i = _pageStart; i < items.Count; i++)
+        {
+            if (i > _pageStart && used + widths[i] > availWithArrows) break;
+            items[i].Visibility = Visibility.Visible;
+            used += widths[i];
+            endIdx = i;
+        }
+
+        // 若已到末尾且左侧仍有空间，自动向左回补完整标签
+        while (_pageStart > 0 && endIdx == items.Count - 1)
+        {
+            if (used + widths[_pageStart - 1] <= availWithArrows)
+            {
+                _pageStart--;
+                items[_pageStart].Visibility = Visibility.Visible;
+                used += widths[_pageStart];
+            }
+            else break;
+        }
+
+        _leftArrow.IsEnabled = _pageStart > 0;
+        _rightArrow.IsEnabled = endIdx < items.Count - 1;
+    }
+
+    private void CopyActiveBody()
+    {
+        if (_tabStates.TryGetValue(_activeId, out BubbleTabState? st) && st.Success && !string.IsNullOrWhiteSpace(st.Translation))
+        {
+            try { Clipboard.SetText(st.Translation); } catch { }
+            _statusText.Text = Loc.L(_host, "已复制译文", "Copied");
+            _statusText.Visibility = Visibility.Visible;
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
         _closing = true;
-        UninstallMouseHook();
         _focusWatch?.Stop();
         _focusWatch = null;
         _cts?.Cancel();
         _cts?.Dispose();
-        _cts = null;
-        _languageSubscription?.Dispose();
-        _languageSubscription = null;
     }
 
     private void CloseSafely()
     {
         if (_closing || _closed) return;
         _closing = true;
-        try { Close(); }
-        catch (InvalidOperationException) { }
+        try { Close(); } catch (InvalidOperationException) { }
     }
 
-    private const int WhMouseLl = 14;
-    private const int WmLButtonDown = 0x0201;
-    private const int WmRButtonDown = 0x0204;
-    private const int WmMButtonDown = 0x0207;
-    private const int WmMouseWheel = 0x020A;
-    private const int WmMouseHWheel = 0x020E;
+    // ───────────────────────────── 控件模板辅助 ─────────────────────────────
 
-    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MsLlHookStruct
+    private static Button CreateArrowButton(string geom, string tooltip, Action onClick)
     {
-        public int X;
-        public int Y;
-        public uint MouseData;
-        public uint Flags;
-        public uint Time;
-        public IntPtr ExtraInfo;
+        var path = new Path
+        {
+            Data = Geometry.Parse(geom),
+            Width = 11,
+            Height = 11,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 2.2,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+        path.SetResourceReference(Shape.StrokeProperty, "TextSecondary");
+
+        var btn = new Button
+        {
+            Width = 22,
+            Height = 24,
+            Margin = new Thickness(0, 0, 4, 0),
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            ToolTip = tooltip,
+            BorderThickness = new Thickness(1),
+            Content = path,
+            Template = ParseArrowTemplate()
+        };
+        btn.SetResourceReference(Control.BackgroundProperty, "ThemeHoverBg");
+        btn.SetResourceReference(Control.BorderBrushProperty, "BorderLight");
+        btn.Click += (_, _) => onClick();
+        return btn;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WinRect
+    private static Button CreateSmallVectorButton(string geom, string tooltip, Action onClick)
     {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
+        var path = new Path
+        {
+            Data = Geometry.Parse(geom),
+            Width = 13,
+            Height = 13,
+            Stretch = Stretch.Uniform,
+            StrokeThickness = 1.9,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+        path.SetResourceReference(Shape.StrokeProperty, "TextSecondary");
+
+        var btn = new Button
+        {
+            Width = 26,
+            Height = 26,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Cursor = Cursors.Hand,
+            Focusable = false,
+            ToolTip = tooltip,
+            Content = path,
+            Template = ParseMiniBtnTemplate()
+        };
+        btn.Click += (_, _) => onClick();
+        return btn;
     }
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetWindowRect(IntPtr hWnd, out WinRect lpRect);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Auto)]
-    private static extern IntPtr GetModuleHandle(string? lpModuleName);
-
-    private void InstallMouseHook()
+    private static SolidColorBrush BrushFromHex(string hex)
     {
-        if (_mouseHook != IntPtr.Zero) return;
-        _mouseHookProc = MouseHookCallback;
-        using var curProcess = System.Diagnostics.Process.GetCurrentProcess();
-        using var curModule = curProcess.MainModule;
-        IntPtr hMod = curModule != null ? GetModuleHandle(curModule.ModuleName) : IntPtr.Zero;
-        _mouseHook = SetWindowsHookEx(WhMouseLl, _mouseHookProc, hMod, 0);
+        try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); }
+        catch { return new SolidColorBrush(Color.FromRgb(0, 103, 192)); }
     }
 
-    private void UninstallMouseHook()
+    private static ControlTemplate ParsePinTemplate()
     {
-        if (_mouseHook != IntPtr.Zero)
-        {
-            UnhookWindowsHookEx(_mouseHook);
-            _mouseHook = IntPtr.Zero;
-        }
-        _mouseHookProc = null;
+        const string xaml = @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""ToggleButton"">
+  <Border x:Name=""bg"" Background=""{TemplateBinding Background}"" CornerRadius=""5"">
+    <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property=""IsMouseOver"" Value=""True"">
+      <Setter TargetName=""bg"" Property=""Background"" Value=""{DynamicResource ThemeHoverBg}""/>
+    </Trigger>
+    <Trigger Property=""IsChecked"" Value=""True"">
+      <Setter Property=""Foreground"" Value=""{DynamicResource BrandBlue}""/>
+      <Setter TargetName=""bg"" Property=""Background"" Value=""{DynamicResource BrandBlueSoft}""/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>";
+        return (ControlTemplate)XamlReader.Parse(xaml);
     }
 
-    private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    private static ControlTemplate ParseArrowTemplate()
     {
-        if (nCode >= 0 && !_pinned && !_closed && !_closing)
-        {
-            int msg = wParam.ToInt32();
-            bool isDismissAction = msg == WmMouseWheel || msg == WmMouseHWheel
-                                || msg == WmLButtonDown || msg == WmRButtonDown || msg == WmMButtonDown;
-            if (isDismissAction && (DateTime.UtcNow - _shownAt).TotalMilliseconds >= DeactivateGraceMs)
-            {
-                var info = Marshal.PtrToStructure<MsLlHookStruct>(lParam);
-                if (_ownHwnd != IntPtr.Zero && GetWindowRect(_ownHwnd, out WinRect rect))
-                {
-                    bool inside = info.X >= rect.Left && info.X <= rect.Right
-                               && info.Y >= rect.Top && info.Y <= rect.Bottom;
-                    if (!inside)
-                    {
-                        Dispatcher.BeginInvoke(CloseSafely);
-                    }
-                }
-            }
-        }
-        return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+        const string xaml = @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""Button"">
+  <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""4"">
+    <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property=""IsMouseOver"" Value=""True"">
+      <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""{DynamicResource BrandBlue}""/>
+    </Trigger>
+    <Trigger Property=""IsEnabled"" Value=""False"">
+      <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.32""/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>";
+        return (ControlTemplate)XamlReader.Parse(xaml);
     }
 
-    // ───────────────────────────── 翻译 ─────────────────────────────
-
-    private async Task TranslateAsync()
+    private static ControlTemplate ParseTabButtonTemplate(bool dashed)
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _cts = cts;
-
-        _request.Text = _sourceText;
-        _request.TargetLanguage = Languages.AutoCode;
-
-        _requestStarted = DateTime.UtcNow;
-        ShowLoading();
-
-        IReadOnlyList<ProviderTranslation> results;
-        try
-        {
-            results = await TranslationService.RunAsync(_request, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-        catch (Exception ex)
-        {
-            if (cts.IsCancellationRequested) return;
-            ShowFailure(ex.Message);
-            return;
-        }
-
-        if (cts.IsCancellationRequested || _closed) return;
-
-        List<ProviderTranslation> successes = results.Where(r => r.Success && !string.IsNullOrWhiteSpace(r.Text)).ToList();
-
-        // 气泡总是两条都收（底部标签切换）；主通道（哔哩哔哩）优先，失败时自动把另一家推到前面。
-        List<ProviderTranslation> preferred = successes
-            .Where(r => r.Kind == TranslationProviderKind.Bilibili)
-            .Concat(successes.Where(r => r.Kind != TranslationProviderKind.Bilibili))
-            .ToList();
-
-        if (preferred.Count == 0)
-        {
-            ProviderTranslation? failed = results.FirstOrDefault(r => !r.Success);
-            ShowFailure(failed?.Error is { Length: > 0 } error ? error : Loc.L(_host, "两家都没返回结果", "No result from any channel"));
-            return;
-        }
-
-        _successes.Clear();
-        _successes.AddRange(preferred);
-
-        ShowResults(results);
+        string xaml = @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""Button"">
+  <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""5"" Padding=""{TemplateBinding Padding}"">
+    <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property=""IsMouseOver"" Value=""True"">
+      <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""{DynamicResource BrandBlue}""/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>";
+        _ = dashed;
+        return (ControlTemplate)XamlReader.Parse(xaml);
     }
 
-    private void ShowLoading()
+    private static ControlTemplate ParseMiniBtnTemplate()
     {
-        _loading.Visibility = Visibility.Visible;
-        _bodyScroll.Visibility = Visibility.Collapsed;
-        _sourceToggle.Visibility = Visibility.Collapsed;
-        _tabs.Children.Clear();
-        _actions.Children.Clear();
-        _actions.Visibility = Visibility.Collapsed;   // 空面板也占 9px 外边距，必须收起来
-        SetStatus("");
-        _dirText.Text = DirectionLabel();
-        UpdateSkeletonNote();
+        const string xaml = @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""Button"">
+  <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" CornerRadius=""4"">
+    <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+  </Border>
+  <ControlTemplate.Triggers>
+    <Trigger Property=""IsMouseOver"" Value=""True"">
+      <Setter TargetName=""bd"" Property=""Background"" Value=""{DynamicResource ThemeHoverBg}""/>
+    </Trigger>
+  </ControlTemplate.Triggers>
+</ControlTemplate>";
+        return (ControlTemplate)XamlReader.Parse(xaml);
     }
 
-    private void UpdateSkeletonNote()
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
     {
-        string bili = Loc.L(_host, "哔哩哔哩", "Bilibili");
-        string edge = Loc.L(_host, "微软 Edge", "Edge");
-        string note = _request.UseMicrosoftEdge
-            ? Loc.L(_host, $"{bili} 翻译中 · {edge} 翻译中", $"{bili} translating · {edge} translating")
-            : Loc.L(_host, $"{bili} 翻译中…", $"{bili} translating…");
-
-        foreach (object child in _loading.Children)
+        while (current != null)
         {
-            if (child is TextBlock block && block.Name == "SkeletonNote") block.Text = note;
-        }
-    }
-
-    private void ShowResults(IReadOnlyList<ProviderTranslation> results)
-    {
-        _loading.Visibility = Visibility.Collapsed;
-
-        _dirText.Text = DirectionLabel();
-        _bodyScroll.Visibility = Visibility.Visible;
-        _bodyScroll.MaxHeight = Math.Max(MinBodyHeight, _bodyBudget);
-        _sourceToggle.Visibility = Visibility.Visible;
-        _sourceToggle.Text = Loc.L(_host, "▸ 原文", "▸ Source");
-
-        BuildTabs();
-
-        // 部分失败：在底部用一行小字说明，而不是把成功内容整块变红。
-        List<ProviderTranslation> failed = results.Where(r => !r.Success).ToList();
-        if (failed.Count > 0)
-        {
-            SetStatus(Loc.L(_host,
-                $"{ProviderName(failed[0].Kind)} 未返回（{failed[0].Error}）",
-                $"{ProviderName(failed[0].Kind)} failed ({failed[0].Error})"), "WarningInk");
-        }
-        else
-        {
-            SetStatus("");
-        }
-
-        SelectProvider(0);
-        GrowToFit();
-    }
-
-    private void ShowFailure(string message)
-    {
-        _loading.Visibility = Visibility.Collapsed;
-        _bodyScroll.Visibility = Visibility.Visible;
-        _bodyScroll.MaxHeight = Math.Max(MinBodyHeight, _bodyBudget);
-        _body.SetResourceReference(TextBlock.ForegroundProperty, "WarningInk");
-        _body.Text = message;
-        _dirText.Text = Loc.L(_host, "翻译失败", "Translation failed");
-        // 失败时头部那几个图标改为作用于**原文**：复制原文 / 在窗口中打开，而不是点了没反应。
-        _copiedText = _sourceText;
-        _sourcePanel.Visibility = Visibility.Collapsed;
-        _sourceToggle.Visibility = Visibility.Collapsed;
-        _tabs.Children.Clear();
-
-        _actions.Children.Clear();
-        _actions.Children.Add(PluginUi.TextButton(Loc.L(_host, "重试", "Retry"), true, () => _ = TranslateAsync(), height: 28));
-        Button copySource = PluginUi.TextButton(Loc.L(_host, "复制原文", "Copy source"), false,
-            () => CopyText(_sourceText, Loc.L(_host, "已复制原文", "Source copied")), height: 28);
-        copySource.Margin = new Thickness(6, 0, 0, 0);
-        _actions.Children.Add(copySource);
-        if (_openInWindow != null)
-        {
-            Button open = PluginUi.TextButton(Loc.L(_host, "在窗口中打开", "Open in window"), false,
-                () => { CloseSafely(); _openInWindow(_sourceText); }, height: 28);
-            open.Margin = new Thickness(6, 0, 0, 0);
-            _actions.Children.Add(open);
-        }
-
-        SetStatus("");
-        _actions.Visibility = Visibility.Visible;
-        GrowToFit();
-    }
-
-    private void BuildTabs()
-    {
-        _tabs.Children.Clear();
-        _tabButtons.Clear();
-
-        if (_successes.Count <= 1)
-        {
-            if (_successes.Count == 1)
-            {
-                SetStatus($"{ProviderName(_successes[0].Kind)} · {_successes[0].ElapsedMs} ms");
-            }
-            return;
-        }
-
-        Style? tabStyle = PluginStyles.Style("BubbleProviderTab");
-        for (int i = 0; i < _successes.Count; i++)
-        {
-            int index = i;
-            var tab = new RadioButton
-            {
-                GroupName = "SelectionBubbleProvider",
-                Style = tabStyle,
-                Content = TabContent(_successes[index]),
-                Margin = new Thickness(0, 0, index == _successes.Count - 1 ? 0 : 8, 0)
-            };
-            if (tabStyle == null)
-            {
-                tab.Height = 22;
-                tab.Padding = new Thickness(7, 0, 7, 0);
-                tab.Cursor = Cursors.Hand;
-            }
-            tab.Checked += (_, _) =>
-            {
-                if (!_syncingTabs) SelectProvider(index);
-            };
-            _tabButtons.Add(tab);
-            _tabs.Children.Add(tab);
-        }
-    }
-
-    private FrameworkElement TabContent(ProviderTranslation item)
-    {
-        var panel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        FrameworkElement icon = PluginUi.BrandIcon(item.Kind, 13);
-        icon.Margin = new Thickness(0, 0, 5, 0);
-        panel.Children.Add(icon);
-        panel.Children.Add(new TextBlock
-        {
-            Text = ShortName(item.Kind),
-            FontSize = 11.5,
-            FontWeight = FontWeights.Medium,
-            TextWrapping = TextWrapping.NoWrap,
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        Style? latencyStyle = PluginStyles.Style("BubbleProviderLatency");
-        var latency = new TextBlock { Text = $"{item.ElapsedMs} ms", Style = latencyStyle, TextWrapping = TextWrapping.NoWrap };
-        if (latencyStyle == null)
-        {
-            latency.FontSize = 11;
-            latency.Margin = new Thickness(6, 0, 0, 0);
-            latency.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-        }
-        panel.Children.Add(latency);
-        return panel;
-    }
-
-    private void SelectProvider(int index)
-    {
-        if (index < 0 || index >= _successes.Count) return;
-
-        _active = index;
-        _syncingTabs = true;
-        try
-        {
-            for (int i = 0; i < _tabButtons.Count; i++) _tabButtons[i].IsChecked = i == index;
-        }
-        finally
-        {
-            _syncingTabs = false;
-        }
-
-        ProviderTranslation current = _successes[index];
-        _copiedText = current.Text ?? "";
-        _body.SetResourceReference(TextBlock.ForegroundProperty, "TextMain");
-        _body.Text = PluginUi.Tighten(current.Text);
-        GrowToFit();
-    }
-
-    private void ToggleSource()
-    {
-        _sourceVisible = !_sourceVisible;
-        _sourcePanel.Visibility = _sourceVisible ? Visibility.Visible : Visibility.Collapsed;
-        _sourceToggle.Text = _sourceVisible ? Loc.L(_host, "▾ 原文", "▾ Source") : Loc.L(_host, "▸ 原文", "▸ Source");
-        GrowToFit();
-    }
-
-    // ───────────────────────────── 进度条 ─────────────────────────────
-
-
-    private void CopyBody()
-    {
-        if (string.IsNullOrWhiteSpace(_copiedText)) return;
-        CopyText(_copiedText, Loc.L(_host, "已复制译文", "Translation copied"));
-    }
-
-    private void CopyText(string text, string done)
-    {
-        try
-        {
-            if (!_host.SetClipboardText(text))
-            {
-                SetStatus(Loc.L(_host, "复制失败", "Copy failed"), "WarningInk");
-                return;
-            }
-
-            SetStatus(done);
-
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                if (!_closed) SetStatus("");
-            };
-            timer.Start();
-        }
-        catch (Exception ex)
-        {
-            _host.Log("bubble copy failed: " + ex.Message, LogLevel.Warn);
-            SetStatus(Loc.L(_host, "复制失败", "Copy failed"), "WarningInk");
-        }
-    }
-
-    /// <summary>底部状态行：没有字时直接 Collapsed，不占一行（否则气泡底部会多出 14dp）。</summary>
-    private void SetStatus(string text, string brushKey = "TextMuted")
-    {
-        _status.Text = text;
-        _status.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
-        _status.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    // ───────────────────────────── 文案 ─────────────────────────────
-
-    private void UpdateStaticTexts()
-    {
-        if (_successes.Count > 0) _dirText.Text = DirectionLabel();
-        if (_pinButton != null)
-        {
-            _pinButton.ToolTip = _pinned
-                ? Loc.L(_host, "已固定：点到别处不关闭", "Pinned: stays open")
-                : Loc.L(_host, "固定：点到别处不关闭", "Pin: keep open when unfocused");
-        }
-        if (_successes.Count > 0)
-        {
-            _sourceToggle.Text = _sourceVisible ? Loc.L(_host, "▾ 原文", "▾ Source") : Loc.L(_host, "▸ 原文", "▸ Source");
-        }
-    }
-
-    private string DirectionLabel()
-    {
-        string origin = Loc.L(_host, Languages.DetectNameZh(_sourceText), Languages.DetectNameEn(_sourceText));
-        LanguageOption target = Languages.Find(Languages.ResolveTargetCode(Languages.AutoCode, _sourceText));
-        string targetName = Loc.L(_host, target.ZhName, target.EnName);
-        return $"{origin} → {targetName}";
-    }
-
-    private string ProviderName(TranslationProviderKind kind) => kind switch
-    {
-        TranslationProviderKind.Bilibili => Loc.L(_host, "哔哩哔哩", "Bilibili"),
-        TranslationProviderKind.MicrosoftEdge => Loc.L(_host, "微软 Edge", "Edge"),
-        _ => Loc.L(_host, "本地繁简转换", "Local")
-    };
-
-    private string ShortName(TranslationProviderKind kind) => kind switch
-    {
-        TranslationProviderKind.Bilibili => Loc.L(_host, "哔哩哔哩", "Bilibili"),
-        TranslationProviderKind.MicrosoftEdge => Loc.L(_host, "微软 Edge", "Edge"),
-        _ => Loc.L(_host, "本地", "Local")
-    };
-
-    // ───────────────────────────── 定位 ─────────────────────────────
-
-    private double _bodyBudget = MinBodyHeight;
-
-    private void PlaceOnce()
-    {
-        ComputeWorkArea();
-
-        double workHeight = _workBottom - _workTop;
-        double maxHeight = Math.Max(MinWindowHeight, workHeight * MaxHeightRatio);
-        MaxHeight = maxHeight;
-
-        double spaceBelow = _workBottom - (_anchorBottom + AnchorGap);
-        double spaceAbove = (_anchorTop - AnchorGap) - _workTop;
-
-        _placeCentered = _selectionBounds is not { Width: > 0, Height: > 0 };
-        if (_placeCentered)
-        {
-            _spaceBudget = maxHeight;
-        }
-        else
-        {
-            bool belowFitsCard = spaceBelow >= MinAnchorSpace;
-            _placeAbove = !belowFitsCard && spaceAbove > spaceBelow;
-            _spaceBudget = _placeAbove ? spaceAbove : spaceBelow;
-        }
-
-        double budget = Math.Max(MinWindowHeight, Math.Min(_spaceBudget, maxHeight));
-        MaxHeight = budget;
-        _bodyBudget = Math.Max(MinBodyHeight, budget - ChromeReserve);
-        _bodyScroll.MaxHeight = _bodyBudget;
-
-        UpdateLayout();
-        _placed = true;
-        PlaceWindow(ActualHeight);
-    }
-
-    private void GrowToFit()
-    {
-        if (!_placed || _closed) return;
-
-        UpdateLayout();
-        double height = Math.Min(ActualHeight, MaxHeight);
-
-        if (!_userMoved)
-        {
-            if (_placeCentered)
-            {
-                Top = _workTop + Math.Max(0, ((_workBottom - _workTop) - height) / 2);
-            }
-            else
-            {
-                Top = _placeAbove ? _anchorTop - AnchorGap - height : _anchorBottom + AnchorGap;
-                if (Top + height > _workBottom + 0.5) Top = Math.Max(_workTop, _workBottom - height);
-                if (Top < _workTop - 0.5) Top = _workTop;
-            }
-        }
-    }
-
-    private void PlaceWindow(double height)
-    {
-        double width = Math.Max(MinWidth, Width);
-        if (_placeCentered || _selectionBounds is not { Width: > 0, Height: > 0 })
-        {
-            Left = _workLeft + Math.Max(0, ((_workRight - _workLeft) - width) / 2);
-            Top = _workTop + Math.Max(0, ((_workBottom - _workTop) - height) / 2);
-            return;
-        }
-
-        double x = _anchorLeft;
-        if (x + width > _workRight) x = _workRight - width;
-        if (x < _workLeft) x = _workLeft;
-
-        double y = _placeAbove ? _anchorTop - AnchorGap - height : _anchorBottom + AnchorGap;
-        if (y + height > _workBottom + 0.5) y = Math.Max(_workTop, _workBottom - height);
-        if (y < _workTop - 0.5) y = _workTop;
-
-        Left = x;
-        Top = y;
-    }
-
-    private void ComputeWorkArea()
-    {
-        double dpi = GetDpiScale();
-        Rect work = SelectionGrab.GetWorkAreaAtAnchor(AnchorPoint());
-        _workLeft = work.Left / dpi;
-        _workTop = work.Top / dpi;
-        _workRight = work.Right / dpi;
-        _workBottom = work.Bottom / dpi;
-
-        if (_selectionBounds is { Width: > 0, Height: > 0 } bounds)
-        {
-            _anchorLeft = bounds.Left / dpi;
-            _anchorTop = bounds.Top / dpi;
-            _anchorBottom = bounds.Bottom / dpi;
-        }
-        else
-        {
-            _anchorLeft = _workLeft;
-            _anchorTop = _workTop;
-            _anchorBottom = _workTop;
-            _placeCentered = true;
-        }
-    }
-
-    private Point AnchorPoint()
-    {
-        if (_selectionBounds is { Width: > 0, Height: > 0 } bounds)
-        {
-            return new Point(bounds.Left + (bounds.Width / 2), bounds.Top + (bounds.Height / 2));
-        }
-        return SelectionGrab.GetCursorPosition();
-    }
-
-    private double GetDpiScale()
-    {
-        try
-        {
-            if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
-            {
-                double scale = target.TransformToDevice.M11;
-                if (scale > 0) return scale;
-            }
-        }
-        catch { }
-
-        try
-        {
-            DpiScale dpi = VisualTreeHelper.GetDpi(this);
-            if (dpi.DpiScaleX > 0) return dpi.DpiScaleX;
-        }
-        catch { }
-
-        return 1.0;
-    }
-
-    private static T? FindAncestor<T>(DependencyObject? node) where T : DependencyObject
-    {
-        while (node != null)
-        {
-            if (node is T match) return match;
-            node = VisualTreeHelper.GetParent(node);
+            if (current is T match) return match;
+            current = VisualTreeHelper.GetParent(current);
         }
         return null;
     }
-}
 
-/// <summary>
-/// 取选中文本用的 Win32 小助手：模拟 Ctrl+C、读光标位置与工作区。
-/// 宿主没有暴露「读选中文本 / 光标坐标」接口，见 README 的扩展性缺口。
-/// </summary>
-internal static class SelectionGrab
-{
-    private const byte VkControl = 0x11;
-    private const byte KeyC = 0x43;
-    private const uint KeyEventKeyUp = 0x0002;
+    private bool IsMouseClickedOutside()
+    {
+        bool pressed = (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
+        if (!pressed || !GetCursorPos(out WinPoint pt)) return false;
+
+        PresentationSource? src = PresentationSource.FromVisual(this);
+        double scaleX = src?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+        double scaleY = src?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+        double cx = pt.X / scaleX;
+        double cy = pt.Y / scaleY;
+        return cx < Left || cx > Left + ActualWidth || cy < Top || cy > Top + ActualHeight;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WinPoint { public int X; public int Y; }
 
     [DllImport("user32.dll")]
-    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out POINT lpPoint);
+    private static extern bool GetCursorPos(out WinPoint lpPoint);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
-
-    [DllImport("user32.dll")]
-    internal static extern IntPtr GetForegroundWindow();
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT
-    {
-        public int X;
-        public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MONITORINFO
-    {
-        public int Size;
-        public RECT Monitor;
-        public RECT Work;
-        public uint Flags;
-    }
-
-    private const uint MonitorDefaultToNearest = 0x00000002;
-
-    /// <summary>热键里带 Ctrl/Alt/Shift 时，先等用户松手再模拟 Ctrl+C。</summary>
-    public static async Task WaitForModifiersReleasedAsync(int timeoutMs = 400)
-    {
-        int waited = 0;
-        while (waited < timeoutMs)
-        {
-            bool held = (GetAsyncKeyState(0x11) & 0x8000) != 0
-                     || (GetAsyncKeyState(0x12) & 0x8000) != 0
-                     || (GetAsyncKeyState(0x10) & 0x8000) != 0;
-            if (!held) return;
-            await Task.Delay(25);
-            waited += 25;
-        }
-    }
-
-    /// <summary>按下并松开 Ctrl+C：把当前程序里的选中文本送进剪贴板。</summary>
-    public static void SimulateCopy()
-    {
-        keybd_event(VkControl, 0, 0, UIntPtr.Zero);
-        keybd_event(KeyC, 0, 0, UIntPtr.Zero);
-        keybd_event(KeyC, 0, KeyEventKeyUp, UIntPtr.Zero);
-        keybd_event(VkControl, 0, KeyEventKeyUp, UIntPtr.Zero);
-    }
-
-    public static Point GetCursorPosition() =>
-        GetCursorPos(out POINT point) ? new Point(point.X, point.Y) : new Point(0, 0);
-
-    public static Rect GetWorkAreaAtAnchor(Point anchor)
-    {
-        var point = new POINT { X = (int)anchor.X, Y = (int)anchor.Y };
-        IntPtr monitor = MonitorFromPoint(point, MonitorDefaultToNearest);
-        if (monitor != IntPtr.Zero)
-        {
-            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
-            if (GetMonitorInfo(monitor, ref info))
-            {
-                return new Rect(info.Work.Left, info.Work.Top,
-                    info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top);
-            }
-        }
-
-        return SystemParameters.WorkArea;
-    }
-
-    private static readonly IntPtr HwndTopmost = new(-1);
-    private const uint SwpNoSize = 0x0001;
-    private const uint SwpNoMove = 0x0002;
-    private const uint SwpNoActivate = 0x0010;
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
-        int x, int y, int cx, int cy, uint flags);
-
-    /// <summary>把 ToolTip 弹层也提到 topmost，否则会被 topmost 的气泡压住。</summary>
-    public static void RaiseToTopmost(PresentationSource? source)
-    {
-        if (source is HwndSource { Handle: var handle } && handle != IntPtr.Zero)
-        {
-            SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate);
-        }
-    }
 }

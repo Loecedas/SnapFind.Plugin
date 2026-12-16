@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -35,9 +34,6 @@ namespace SnapFind.Plugin.TableOcr;
 internal sealed class TableResultWindow : Window
 {
     private enum ViewMode { Table, Markdown, PlainText }
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     private readonly List<List<string>> _rows;
     private readonly Stack<List<List<string>>> _undoStack = new();
@@ -94,20 +90,10 @@ internal sealed class TableResultWindow : Window
             ResizeBorderThickness = new Thickness(0),
             GlassFrameThickness = new Thickness(0),
             UseAeroCaptionButtons = false,
-            CornerRadius = new CornerRadius(8, 8, 0, 0)
+            CornerRadius = new CornerRadius(0)
         });
 
-        SourceInitialized += (_, _) =>
-        {
-            try
-            {
-                var hwnd = new WindowInteropHelper(this).Handle;
-                if (hwnd == IntPtr.Zero) return;
-                int corner = 2;
-                _ = DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
-            }
-            catch { }
-        };
+        SourceInitialized += (_, _) => WindowChromeHelper.ApplySystemCorner(this);
 
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
         _toastTimer.Tick += (_, _) =>

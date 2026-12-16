@@ -306,7 +306,8 @@ public sealed class InlineTranslationPanel : Border
         }
 
         bool scriptTarget = IsScriptTarget();
-        if (!config.UseBilibili && !config.UseMicrosoftEdge && !scriptTarget)
+        config.EnsureNormalized(_host);
+        if (!config.HasAnyActiveEngine() && !scriptTarget)
         {
             ShowMessage(Loc.L(_host, "两条通道都关闭了", "Both channels are off"),
                 Loc.L(_host, "在「智能翻译」设置里打开一条在线通道。", "Enable one online channel in Smart Translate settings."));
@@ -321,15 +322,7 @@ public sealed class InlineTranslationPanel : Border
         _copyButton.IsEnabled = false;
         ShowLoading();
 
-        var request = new TranslationRequest
-        {
-            Text = text,
-            SourceLanguage = Languages.AutoCode,
-            TargetLanguage = SelectedTargetCode(),
-            UseBilibili = config.UseBilibili,
-            UseMicrosoftEdge = config.UseMicrosoftEdge,
-            BilibiliModel = config.BilibiliModel
-        };
+        TranslationRequest request = config.BuildWindowRequest(_host, text, Languages.AutoCode, SelectedTargetCode(), autoOnly: true);
 
         try
         {
@@ -337,7 +330,8 @@ public sealed class InlineTranslationPanel : Border
             if (cts.IsCancellationRequested) return;
 
             _results = results;
-            _active = results.FirstOrDefault(r => r.Success && r.Kind == TranslationProviderKind.Bilibili)?.Kind
+            _active = results.FirstOrDefault(r => r.Success && r.Kind == TranslationProviderKind.CustomAi)?.Kind
+                      ?? results.FirstOrDefault(r => r.Success && r.Kind == TranslationProviderKind.Bilibili)?.Kind
                       ?? results.FirstOrDefault(r => r.Success)?.Kind;
             RenderRows();
             ReportStatus();
@@ -635,6 +629,7 @@ public sealed class InlineTranslationPanel : Border
 
     private string ShortName(TranslationProviderKind kind) => kind switch
     {
+        TranslationProviderKind.CustomAi => _config().GetEffectiveAiShortName(_host),
         TranslationProviderKind.Bilibili => Loc.L(_host, "哔哩哔哩", "Bilibili"),
         TranslationProviderKind.MicrosoftEdge => Loc.L(_host, "微软 Edge", "Edge"),
         _ => Loc.L(_host, "本地繁简", "Local")
