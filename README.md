@@ -4,10 +4,12 @@
 
 **SnapFind 官方扩展插件仓库** — 包含官方插件源码、开发接口与打包发布工具
 
-[![Release](https://img.shields.io/github/v/release/Loecedas/SnapFind.Plugin?label=Latest%20Release&color=0969da&style=flat-square)](../../releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/Loecedas/SnapFind.Plugin/plugin-ci-release.yml?label=CI%20%26%20Release&style=flat-square)](../../actions/workflows/plugin-ci-release.yml)
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat-square)
-![Runtime](https://img.shields.io/badge/.NET-8.0-512bd4?style=flat-square)
+<p>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Loecedas/SnapFind.Plugin?label=Latest%20Release&color=0969da&style=flat" alt="Latest Release" /></a>
+  <a href="../../actions/workflows/plugin-ci-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Loecedas/SnapFind.Plugin/plugin-ci-release.yml?label=CI%20%26%20Release&style=flat" alt="CI & Release" /></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078d4?style=flat" alt="Platform Windows 10/11" />
+  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=flat" alt=".NET 8.0" /></a>
+</p>
 
 [插件列表](#插件列表) · [下载与安装](#下载与安装) · [仓库结构](#仓库结构) · [构建与发布](#构建与发布) · [开发新插件](#开发新插件)
 
@@ -19,6 +21,9 @@
 
 本仓库为 [SnapFind](https://github.com/Loecedas/SnapFind) 提供官方扩展插件源码与发行包：
 
+- **[剪贴板历史](./SnapFind.Plugin.ClipboardHistory/README.md)**（`SnapFind.Plugin.ClipboardHistory` · API `v3` · [更新日志](./SnapFind.Plugin.ClipboardHistory/CHANGELOG.md)）  
+  纯本地剪贴板历史工具：记录文本、富文本、图片、链接与文件，支持按需图片 OCR、自动粘贴及应用黑名单过滤。
+
 - **[二维码与条码](./SnapFind.Plugin.CodeScanner/README.md)**（`SnapFind.Plugin.CodeScanner` · API `v4` · [更新日志](./SnapFind.Plugin.CodeScanner/CHANGELOG.md)）  
   截图前置识别二维码与条形码，支持同框多码、深色反色、结构化展示与离线生成二维码钉屏。
 
@@ -29,7 +34,7 @@
   框选表格即刻识别为可编辑网格，支持连续多表合并、增强结构模型与 TSV / HTML / CSV / Markdown 导出。
 
 - **[智能翻译](./SnapFind.Plugin.Translation/README.md)**（`SnapFind.Plugin.Translation` · API `v2` · [更新日志](./SnapFind.Plugin.Translation/CHANGELOG.md)）  
-  联网双引擎翻译助手：支持 OCR 结果就地翻译、划词气泡与独立翻译窗口。
+  多引擎并发翻译助手：支持 OCR 翻译、划词气泡与独立翻译窗，兼容内置引擎及自定义 AI 服务。
 
 ---
 
@@ -53,14 +58,15 @@ Get-FileHash .\SnapFind.Plugin.<Name>_v<Version>.zip -Algorithm SHA256
 
 ```text
 SnapFind.Plugin/
-├── SnapFind.Plugin.CodeScanner/   # 二维码与条码插件
-├── SnapFind.Plugin.SnapStudio/    # 截图工坊插件
-├── SnapFind.Plugin.TableOcr/      # 表格识别插件
-├── SnapFind.Plugin.Translation/   # 智能翻译插件
-├── shared/                        # 共享宿主契约（SnapFind.Plugin.Abstractions）
-├── scripts/                       # 脚手架、本地打包与发布说明生成脚本
-├── templates/                     # 新插件工程模板
-└── .github/workflows/             # CI 增量构建与自动发布工作流
+├── SnapFind.Plugin.ClipboardHistory/  # 剪贴板历史插件
+├── SnapFind.Plugin.CodeScanner/       # 二维码与条码插件
+├── SnapFind.Plugin.SnapStudio/        # 截图工坊插件
+├── SnapFind.Plugin.TableOcr/          # 表格识别插件
+├── SnapFind.Plugin.Translation/       # 智能翻译插件
+├── shared/                            # 共享宿主契约（SnapFind.Plugin.Abstractions）
+├── scripts/                           # 脚手架、本地打包与发布说明生成脚本
+├── templates/                         # 新插件工程模板
+└── .github/workflows/                 # CI 增量构建与自动发布工作流
 ```
 
 ---
