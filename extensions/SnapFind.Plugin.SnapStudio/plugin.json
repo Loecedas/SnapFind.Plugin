@@ -1,0 +1,160 @@
+{
+  "id": "SnapFind.Plugin.SnapStudio",
+  "name": "截图工坊",
+  "nameEn": "SnapStudio",
+  "version": "2.0.1",
+  "description": "离线截图、标注、拼图与钉屏工具：支持窗口捕获、智能悬停打码及本体 OCR 联动。",
+  "descriptionEn": "Offline capture, annotation, collage, and pinning tool with window capture, smart redaction, and OCR.",
+  "author": "SnapFind",
+  "apiVersion": 5,
+  "runtime": "js",
+  "entry": "dist/index.js",
+  "minAppVersion": "2.6.3",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "permissions": [
+    "capture",
+    "screenshot",
+    "ocr",
+    "clipboard",
+    "ui",
+    "hotkey"
+  ],
+  "capabilities": [
+    "command"
+  ],
+  "features": [
+    "统一宿主截图编排",
+    "跨平台截图编排"
+  ],
+  "featuresEn": [
+    "Host capture orchestration",
+    "Cross-platform capture orchestration"
+  ],
+  "settings": [
+    {
+      "key": "default",
+      "type": "hotkey",
+      "label": "截图快捷键",
+      "labelEn": "Capture hotkey",
+      "description": "点框直接按组合键 · Backspace 清除 · Esc 取消",
+      "descriptionEn": "Click and press shortcut · Backspace clears · Esc cancels",
+      "default": "Control,Shift,A"
+    },
+    {
+      "key": "defaultSaveDirectory",
+      "type": "path",
+      "label": "默认保存路径",
+      "labelEn": "Default save folder",
+      "browseKind": "folder"
+    },
+    {
+      "key": "options",
+      "type": "group",
+      "label": "捕获与智能打码选项",
+      "labelEn": "Capture & smart redaction",
+      "items": [
+        {
+          "key": "enableTabWindowPicker",
+          "type": "bool",
+          "label": "选区阶段启用 Tab 纵向窗口列表与悬停探测",
+          "labelEn": "Enable Tab window picker & hover detection",
+          "default": true
+        },
+        {
+          "key": "enableUiElementDetection",
+          "type": "bool",
+          "label": "选区阶段启用 UI 元素级智能吸附（按钮 / 卡片 / 输入框）",
+          "labelEn": "Enable UI Automation element-level hover snapping",
+          "default": true
+        },
+        {
+          "key": "preferPrintWindowCapture",
+          "type": "bool",
+          "label": "单窗捕获优先使用 PrintWindow 无遮挡抓取",
+          "labelEn": "Prefer PrintWindow for occluded windows",
+          "default": true
+        },
+        {
+          "key": "smartHoverDetectionEnabled",
+          "type": "bool",
+          "label": "马赛克 / 高斯模糊默认开启悬停自动识别",
+          "labelEn": "Enable smart hover detection for redaction",
+          "default": true
+        },
+        {
+          "key": "alwaysShowMagnifier",
+          "type": "bool",
+          "label": "默认常驻放大镜（关闭时按住 Alt 临时呼出）",
+          "labelEn": "Always show magnifier (hold Alt when off)",
+          "default": false
+        },
+        {
+          "key": "autoCopyOnDoubleClick",
+          "type": "bool",
+          "label": "双击选区自动复制到剪贴板并完成截图",
+          "labelEn": "Double-click selection to copy and finish",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "exportGroup",
+      "type": "group",
+      "label": "导出画质与录屏设置",
+      "labelEn": "Export quality & screen recording",
+      "items": [
+        {
+          "key": "imageQualityPreset",
+          "type": "enum",
+          "label": "截图照片默认画质",
+          "labelEn": "Default image quality",
+          "values": [
+            "lossless",
+            "high",
+            "medium",
+            "low"
+          ],
+          "default": "lossless"
+        },
+        {
+          "key": "videoFormat",
+          "type": "enum",
+          "label": "录屏默认保存格式",
+          "labelEn": "Default recording format",
+          "values": [
+            "mp4",
+            "mp3",
+            "gif"
+          ],
+          "default": "mp4"
+        },
+        {
+          "key": "videoQualityPreset",
+          "type": "enum",
+          "label": "录屏默认画质",
+          "labelEn": "Default recording quality",
+          "values": [
+            "high",
+            "medium",
+            "low"
+          ],
+          "default": "high"
+        },
+        {
+          "key": "recordSystemAudio",
+          "type": "bool",
+          "label": "录屏时采集系统声音（MP3 模式自动开启）",
+          "labelEn": "Capture system audio during recording",
+          "default": true
+        }
+      ]
+    }
+  ],
+  "hotkeysInSettings": true,
+  "hasHotkey": true,
+  "defaultHotkey": "Control,Shift+A",
+  "icon": "M16 5 H22 M19 2 V8 M21 11.5 V19 A2 2 0 0 1 19 21 H5 A2 2 0 0 1 3 19 V5 A2 2 0 0 1 5 3 H12.5 M21 15 L17.9 11.9 A2 2 0 0 0 15.1 11.9 L6 21 M9 7 A2 2 0 1 0 9 11 A2 2 0 1 0 9 7 Z"
+}

@@ -1,0 +1,105 @@
+{
+  "id": "SnapFind.Plugin.CodeScanner",
+  "name": "二维码与条码",
+  "nameEn": "Code Scanner",
+  "version": "2.0.2",
+  "description": "截图前置识别二维码与条码，支持多码、反色增强、结构化解析与生成二维码钉屏。",
+  "descriptionEn": "Pre-OCR QR and barcode scanner with multi-code, dark-mode inversion, structured parsing, and QR pinning.",
+  "author": "SnapFind",
+  "apiVersion": 5,
+  "runtime": "js",
+  "entry": "dist/index.js",
+  "minAppVersion": "2.6.3",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "permissions": [
+    "screenshot",
+    "ui",
+    "clipboard"
+  ],
+  "capabilities": [
+    "ocrPreProcessor",
+    "textTransform",
+    "settingsAction",
+    "resultAction"
+  ],
+  "features": [
+    "URL / WiFi 载荷解析",
+    "结构化结果卡片"
+  ],
+  "featuresEn": [
+    "URL / WiFi payload parsing",
+    "Structured result cards"
+  ],
+  "settings": [
+    {
+      "key": "decodeGroup",
+      "type": "group",
+      "label": "截图识别",
+      "labelEn": "Screenshot Scan",
+      "items": [
+        {
+          "key": "enablePreProcessor",
+          "type": "bool",
+          "label": "启用截图识别",
+          "labelEn": "Scan screenshots",
+          "description": "截图后先识别二维码 / 条形码，RapidOCR 与 PaddleOCR 下均生效",
+          "descriptionEn": "Scan codes before OCR runs; applies to both RapidOCR and PaddleOCR",
+          "default": true
+        },
+        {
+          "key": "enhanceDecode",
+          "type": "bool",
+          "label": "解码增强",
+          "labelEn": "Decode enhancement",
+          "description": "深色界面自动反色重试，小尺寸码 2× 放大后再解码",
+          "descriptionEn": "Retry with inverted colors on dark UI, and upscale small codes 2x before decoding",
+          "default": true
+        },
+        {
+          "key": "smartFormat",
+          "type": "bool",
+          "label": "结构化美化",
+          "labelEn": "Pretty-print payloads",
+          "description": "Wi-Fi / 电子名片 / 两步验证令牌按可读字段展开",
+          "descriptionEn": "Expand Wi-Fi / vCard / one-time-password payloads into readable fields",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "resultGroup",
+      "type": "group",
+      "label": "结果窗口",
+      "labelEn": "Result Window",
+      "items": [
+        {
+          "key": "showQrAction",
+          "type": "bool",
+          "label": "显示「生成二维码」按钮",
+          "labelEn": "Show “Generate QR” button",
+          "description": "把识别结果一键生成二维码并悬浮钉屏，方便手机直接扫",
+          "descriptionEn": "Turn the result text into a QR code pinned on screen for phones to scan",
+          "default": true
+        }
+      ]
+    },
+    {
+      "key": "scanClipboard",
+      "type": "action",
+      "label": "识别剪贴板图片",
+      "labelEn": "Scan clipboard image",
+      "title": "立即识别",
+      "titleEn": "Scan Now",
+      "description": "不用截图，直接从剪贴板里的图片解码",
+      "descriptionEn": "Decode a code from the image currently on the clipboard",
+      "actionId": "scan-clipboard",
+      "buttonStyle": "primary"
+    }
+  ],
+  "hotkeysInSettings": false,
+  "hasHotkey": false,
+  "icon": "M3 3 H8 V8 H3 Z M16 3 H21 V8 H16 Z M3 16 H8 V21 H3 Z M16 16 H18 V18 H16 Z M19 19 H21 V21 H19 Z M16 21 H17 M21 16 V17 M12 3 V8 M12 12 H16 M3 12 H8 M12 16 V21"
+}

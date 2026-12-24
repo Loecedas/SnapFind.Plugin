@@ -1,0 +1,27 @@
+{
+  "id": "SnapFind.Plugin.Starter",
+  "name": "示例插件",
+  "nameEn": "Starter Plugin",
+  "version": "1.0.0",
+  "description": "SnapFind 跨平台统一插件示例",
+  "descriptionEn": "Cross-platform SnapFind plugin starter",
+  "author": "SnapFind Community",
+  "apiVersion": 5,
+  "runtime": "js",
+  "entry": "dist/index.js",
+  "minAppVersion": "2.6.3",
+  "platforms": ["windows", "macos"],
+  "permissions": ["config", "ui", "clipboard"],
+  "capabilities": ["textTransform", "command", "settingsAction"],
+  "features": ["识别结果卡片预览", "中英文自动切换"],
+  "featuresEn": ["OCR result card preview", "Automatic zh/en localization"],
+  "settings": [
+    {
+      "key": "enabled",
+      "type": "bool",
+      "title": "启用结果卡片",
+      "titleEn": "Enable result card",
+      "default": true
+    }
+  ]
+}
