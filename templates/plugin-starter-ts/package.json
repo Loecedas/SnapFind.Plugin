@@ -1,0 +1,11 @@
+{
+  "name": "snapfind-plugin-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/build-plugin.mjs .",
+    "test": "node --test tests/plugin.test.mjs",
+    "verify": "node ../../scripts/test-plugin.mjs ."
+  }
+}

@@ -1,0 +1,44 @@
+name: Build Plugin Runtime
+
+on:
+  pull_request:
+    paths:
+      - "runtime/**"
+      - ".github/workflows/runtime-build.yml"
+  push:
+    branches: [main]
+    paths:
+      - "runtime/**"
+      - ".github/workflows/runtime-build.yml"
+  workflow_dispatch:
+
+jobs:
+  build-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: snapfind-plugin-host-win-x64.exe
+            bin: runtime/build/Release/snapfind-plugin-host.exe
+          - os: macos-latest
+            artifact: snapfind-plugin-host-osx-arm64
+            bin: runtime/build/snapfind-plugin-host
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure & Build
+        shell: bash
+        run: |
+          cmake -S runtime -B runtime/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build runtime/build --config Release
+      - name: Package binary & SHA256
+        shell: bash
+        run: |
+          mkdir -p dist-runtime
+          cp "${{ matrix.bin }}" "dist-runtime/${{ matrix.artifact }}"
+          sha256sum "dist-runtime/${{ matrix.artifact }}" > "dist-runtime/${{ matrix.artifact }}.sha256" 2>/dev/null || shasum -a 256 "dist-runtime/${{ matrix.artifact }}" > "dist-runtime/${{ matrix.artifact }}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist-runtime/*

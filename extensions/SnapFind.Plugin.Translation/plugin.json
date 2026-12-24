@@ -1,0 +1,171 @@
+{
+  "id": "SnapFind.Plugin.Translation",
+  "name": "智能翻译",
+  "nameEn": "Translation",
+  "version": "2.0.2",
+  "description": "多引擎并发翻译助手：支持 OCR 翻译、划词气泡与独立翻译窗，兼容内置引擎及自定义 AI 服务。",
+  "descriptionEn": "Multi-engine translator for OCR, selection bubble, and standalone window with built-in and custom AI providers.",
+  "author": "SnapFind",
+  "apiVersion": 5,
+  "runtime": "js",
+  "entry": "dist/index.js",
+  "minAppVersion": "2.6.3",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "permissions": [
+    "network",
+    "config",
+    "clipboard",
+    "ui",
+    "hotkey"
+  ],
+  "capabilities": [
+    "textTransform",
+    "command",
+    "settingsAction"
+  ],
+  "features": [
+    "OCR 自动翻译",
+    "OpenAI 兼容服务商预设",
+    "中英文界面自动切换"
+  ],
+  "featuresEn": [
+    "Automatic OCR translation",
+    "OpenAI-compatible provider presets",
+    "Automatic zh/en UI"
+  ],
+  "hotkeys": [
+    {
+      "id": "open-translator",
+      "default": "Control,Alt,Shift,T",
+      "description": "打开翻译",
+      "descriptionEn": "Open translator"
+    }
+  ],
+  "settings": [
+    {
+      "key": "autoTranslate",
+      "type": "bool",
+      "title": "识别后自动翻译",
+      "label": "识别后自动翻译",
+      "titleEn": "Auto translate after OCR",
+      "labelEn": "Auto translate after OCR",
+      "default": true
+    },
+    {
+      "key": "provider",
+      "type": "enum",
+      "title": "服务商预设",
+      "label": "服务商预设",
+      "titleEn": "Provider preset",
+      "labelEn": "Provider preset",
+      "default": "deepseek",
+      "values": [
+        "openai",
+        "deepseek",
+        "qwen",
+        "zhipu",
+        "ollama",
+        "custom"
+      ],
+      "valueLabels": [
+        "OpenAI",
+        "DeepSeek",
+        "通义千问 (Qwen)",
+        "智谱 (Zhipu)",
+        "Ollama (本地)",
+        "自定义 (Custom)"
+      ],
+      "valueLabelsEn": [
+        "OpenAI",
+        "DeepSeek",
+        "Qwen",
+        "Zhipu",
+        "Ollama (Local)",
+        "Custom"
+      ]
+    },
+    {
+      "key": "targetLanguage",
+      "type": "enum",
+      "title": "目标语言",
+      "label": "目标语言",
+      "titleEn": "Target language",
+      "labelEn": "Target language",
+      "default": "zh-CN",
+      "values": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR",
+        "fr-FR",
+        "de-DE",
+        "es-ES",
+        "ru-RU"
+      ],
+      "valueLabels": [
+        "简体中文",
+        "English",
+        "日本語",
+        "한국어",
+        "Français",
+        "Deutsch",
+        "Español",
+        "Русский"
+      ],
+      "valueLabelsEn": [
+        "Simplified Chinese",
+        "English",
+        "Japanese",
+        "Korean",
+        "French",
+        "German",
+        "Spanish",
+        "Russian"
+      ]
+    },
+    {
+      "key": "apiBaseUrl",
+      "type": "string",
+      "title": "API Base URL",
+      "label": "API Base URL",
+      "titleEn": "API Base URL",
+      "labelEn": "API Base URL",
+      "default": "",
+      "description": "留空则自动使用当前服务商预设地址",
+      "descriptionEn": "Leave blank to use the current provider preset base URL"
+    },
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "title": "API Key",
+      "label": "API Key",
+      "titleEn": "API Key",
+      "labelEn": "API Key",
+      "default": ""
+    },
+    {
+      "key": "model",
+      "type": "string",
+      "title": "模型名称",
+      "label": "模型名称",
+      "titleEn": "Model",
+      "labelEn": "Model",
+      "default": "",
+      "description": "留空则自动使用当前服务商预设模型",
+      "descriptionEn": "Leave blank to use the current provider preset model"
+    },
+    {
+      "key": "testConn",
+      "type": "action",
+      "title": "测试连接",
+      "label": "测试连接",
+      "titleEn": "Test connection",
+      "labelEn": "Test connection",
+      "actionId": "test-connection"
+    }
+  ],
+  "icon": "GeoLanguages"
+}

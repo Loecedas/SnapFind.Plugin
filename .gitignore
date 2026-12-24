@@ -3,30 +3,18 @@
 /.pi/
 /.work/
 
-# 插件的构建与打包产物
-[Bb]in/
-[Oo]bj/
+# 依赖与构建产物
+node_modules/
 dist/
 releases/
+runtime/build/
 *.zip
 
-# 测试与覆盖率产物
-TestResults/
+# 日志、测试与系统临时文件
 coverage/
-*.trx
-*.coverage
-*.coveragexml
-
-# IDE、编辑器与系统临时文件
+*.log
 .vs/
 .vscode/
 .idea/
-*.rsuser
-*.suo
-*.user
-*.userosscache
-*.sln.docstates
-*.DotSettings.user
-*.log
 Thumbs.db
 .DS_Store
