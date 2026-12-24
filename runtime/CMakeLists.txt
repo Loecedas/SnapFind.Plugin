@@ -21,6 +21,15 @@ else()
     FetchContent_MakeAvailable(quickjs_ng)
 endif()
 
+# quickjs-ng v0.8.0 cutils.c digits36[36] triggers -Wunterminated-string-initialization on Clang 21+
+if(TARGET qjs AND CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag(-Wunterminated-string-initialization HAVE_WUNTERMINATED_STRING_INIT)
+    if(HAVE_WUNTERMINATED_STRING_INIT)
+        target_compile_options(qjs PRIVATE -Wno-error=unterminated-string-initialization)
+    endif()
+endif()
+
 add_executable(snapfind-plugin-host
     src/main.c
     src/rpc.c
