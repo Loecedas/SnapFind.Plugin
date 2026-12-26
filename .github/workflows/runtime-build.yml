@@ -24,7 +24,25 @@ jobs:
           - os: macos-latest
             artifact: snapfind-plugin-host-osx-arm64
             bin: runtime/build/snapfind-plugin-host
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{
+        fromJSON(
+          (
+            matrix.os == 'macos-latest' && (
+              (
+                (github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
+                contains(fromJSON('["Loecedas","Fattoroe"]'), github.actor)
+              ) || (
+                github.event_name == 'pull_request' &&
+                contains(fromJSON('["Loecedas","Fattoroe"]'), github.event.pull_request.user.login) &&
+                contains(fromJSON('["Loecedas","Fattoroe"]'), github.actor)
+              )
+            )
+          )
+          && '["self-hosted","macOS","ARM64","mac-m4"]'
+          || format('"{0}"', matrix.os)
+        )
+      }}
     steps:
       - uses: actions/checkout@v4
       - name: Configure & Build
