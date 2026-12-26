@@ -40,6 +40,24 @@ add_executable(snapfind-plugin-host
 target_include_directories(snapfind-plugin-host PRIVATE src)
 target_link_libraries(snapfind-plugin-host PRIVATE qjs)
 
+# Scrub local build paths from compiled binaries for reproducible & privacy-safe artifacts
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag("-ffile-prefix-map=/a=/b" HAVE_FFILE_PREFIX_MAP)
+    if(HAVE_FFILE_PREFIX_MAP)
+        target_compile_options(snapfind-plugin-host PRIVATE
+            "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=runtime"
+            "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
+        )
+        if(TARGET qjs)
+            target_compile_options(qjs PRIVATE
+                "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=runtime"
+                "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
+            )
+        endif()
+    endif()
+endif()
+
 if(WIN32)
     target_compile_definitions(snapfind-plugin-host PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
