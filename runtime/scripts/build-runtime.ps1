@@ -5,4 +5,4 @@ param(
 
 $ErrorActionPreference = "Stop"
 cmake -S "$PSScriptRoot\.." -B $BuildDir -DCMAKE_BUILD_TYPE=$Config
-cmake --build $BuildDir --config $Config
+cmake --build $BuildDir --config $Config --target snapfind-plugin-host

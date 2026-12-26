@@ -44,19 +44,19 @@ jobs:
         )
       }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure & Build
         shell: bash
         run: |
           cmake -S runtime -B runtime/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build runtime/build --config Release
+          cmake --build runtime/build --config Release --target snapfind-plugin-host
       - name: Package binary & SHA256
         shell: bash
         run: |
           mkdir -p dist-runtime
           cp "${{ matrix.bin }}" "dist-runtime/${{ matrix.artifact }}"
           sha256sum "dist-runtime/${{ matrix.artifact }}" > "dist-runtime/${{ matrix.artifact }}.sha256" 2>/dev/null || shasum -a 256 "dist-runtime/${{ matrix.artifact }}" > "dist-runtime/${{ matrix.artifact }}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact }}
           path: dist-runtime/*
